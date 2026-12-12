@@ -31,7 +31,7 @@ async function inTransaction<T>(client: pg.ClientBase, fn: () => Promise<T>): Pr
     } catch (err) {
       await client.query('ROLLBACK');
       if (attempt >= 5 || !isRetryable(err)) throw err;
-      await new Promise((r) => setTimeout(r, 50 * attempt));
+      await new Promise((r) => setTimeout(r, 50 * attempt + Math.floor(Math.random() * 50)));
     }
   }
 }

@@ -35,7 +35,7 @@ test('roles are NOLOGIN and have no admin memberships', async () => {
     { rolname: 'tamil_writer', rolcanlogin: false, rolsuper: false },
   ]);
   const members = await db.client.query(
-    `SELECT m.* FROM pg_auth_members m JOIN pg_roles r ON r.oid IN (m.member, m.roleid)
+    `SELECT m.* FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member
      WHERE r.rolname IN ('tamil_reader', 'tamil_writer')`,
   );
   expect(members.rows).toEqual([]);

@@ -7,7 +7,7 @@ let db: MigratedDb;
 let ids: Seed;
 
 beforeAll(async () => {
-  db = await openTestDb(false);
+  db = await openTestDb(true);
 });
 afterAll(async () => {
   await db?.close();
@@ -15,9 +15,14 @@ afterAll(async () => {
 
 describe('migrations', () => {
   test('migrations apply twice without error', async () => {
-    const c = db.client;
-    expect(await migrate(c)).toHaveLength(3);
-    expect(await migrate(c)).toHaveLength(0);
+    const fresh = await openTestDb(false);
+    try {
+      const c = fresh.client;
+      expect(await migrate(c)).toHaveLength(3);
+      expect(await migrate(c)).toHaveLength(0);
+    } finally {
+      await fresh.close();
+    }
   });
 
   test('applied files are recorded in schema_migrations in order', async () => {

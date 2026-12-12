@@ -1,0 +1,51 @@
+{"id": "let-001", "rule": "C3-golden-tamil", "source": "hand", "input": "தமிழ்", "letters": ["த", "மி", "ழ்"], "diagnostics": []}
+{"id": "let-002", "rule": "C3-golden-kshetram", "source": "hand", "input": "க்ஷேத்ரம்", "letters": ["க்ஷே", "த்", "ர", "ம்"], "diagnostics": []}
+{"id": "let-003", "rule": "C3-golden-sri-muruga", "source": "hand", "input": "ஸ்ரீமுருகா", "letters": ["ஸ்ரீ", "மு", "ரு", "கா"], "diagnostics": []}
+{"id": "let-004", "rule": "C3-golden-aytham", "source": "hand", "input": "அஃது", "letters": ["அ", "ஃ", "து"], "diagnostics": []}
+{"id": "let-005", "rule": "C3-empty", "source": "hand", "input": "", "letters": [], "diagnostics": []}
+{"id": "let-006", "rule": "C3.6-latin-with-space-no-letters", "source": "hand", "input": "a b", "letters": [], "diagnostics": []}
+{"id": "let-007", "rule": "C3.1-sri-standalone", "source": "hand", "input": "ஸ்ரீ", "letters": ["ஸ்ரீ"], "diagnostics": []}
+{"id": "let-008", "rule": "C3.1-sri-at-end", "source": "hand", "input": "முருகாஸ்ரீ", "letters": ["மு", "ரு", "கா", "ஸ்ரீ"], "diagnostics": []}
+{"id": "let-009", "rule": "C3.1-sri-consecutive", "source": "hand", "input": "ஸ்ரீஸ்ரீ", "letters": ["ஸ்ரீ", "ஸ்ரீ"], "diagnostics": []}
+{"id": "let-010", "rule": "C3.1-sri-followed-by-vowel-sign-stray", "source": "hand", "input": "\u0bb8\u0bcd\u0bb0\u0bc0\u0bbf", "letters": ["\u0bb8\u0bcd\u0bb0\u0bc0"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 12}]}
+{"id": "let-011", "rule": "C3.1-sri-followed-by-pulli-stray", "source": "hand", "input": "\u0bb8\u0bcd\u0bb0\u0bc0\u0bcd", "letters": ["\u0bb8\u0bcd\u0bb0\u0bc0"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 12}]}
+{"id": "let-012", "rule": "C3.1-sri-followed-by-0bd7-stray", "source": "hand", "input": "\u0bb8\u0bcd\u0bb0\u0bc0\u0bd7", "letters": ["\u0bb8\u0bcd\u0bb0\u0bc0"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 12}]}
+{"id": "let-013", "rule": "C3.1-sri-followed-by-two-marks-stray", "source": "hand", "input": "\u0bb8\u0bcd\u0bb0\u0bc0\u0bbf\u0bbe", "letters": ["\u0bb8\u0bcd\u0bb0\u0bc0"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 12}, {"kind": "stray_mark", "byte_offset": 15}]}
+{"id": "let-014", "rule": "C3.1-sri-nearmiss-no-ii", "source": "hand", "input": "ஸ்ர", "letters": ["ஸ்", "ர"], "diagnostics": []}
+{"id": "let-015", "rule": "C3.1-sri-nearmiss-short-i", "source": "hand", "input": "ஸ்ரி", "letters": ["ஸ்", "ரி"], "diagnostics": []}
+{"id": "let-016", "rule": "C3.1-sri-nearmiss-aa", "source": "hand", "input": "ஸ்ரா", "letters": ["ஸ்", "ரா"], "diagnostics": []}
+{"id": "let-017", "rule": "C3.2-ksha-bare", "source": "hand", "input": "க்ஷ", "letters": ["க்ஷ"], "diagnostics": []}
+{"id": "let-018", "rule": "C3.2-ksha-pulli", "source": "hand", "input": "க்ஷ்", "letters": ["க்ஷ்"], "diagnostics": []}
+{"id": "let-019", "rule": "C3.2-ksha-vowel-signs", "source": "hand", "input": "க்ஷா க்ஷி க்ஷௌ", "letters": ["க்ஷா", "க்ஷி", "க்ஷௌ"], "diagnostics": []}
+{"id": "let-020", "rule": "C3.2-ksha-start-and-end", "source": "hand", "input": "க்ஷபக்ஷி", "letters": ["க்ஷ", "ப", "க்ஷி"], "diagnostics": []}
+{"id": "let-021", "rule": "C3.2-ksha-consecutive", "source": "hand", "input": "க்ஷக்ஷ", "letters": ["க்ஷ", "க்ஷ"], "diagnostics": []}
+{"id": "let-022", "rule": "C3.2-ksha-and-sri-adjacent", "source": "hand", "input": "க்ஷஸ்ரீக்ஷ", "letters": ["க்ஷ", "ஸ்ரீ", "க்ஷ"], "diagnostics": []}
+{"id": "let-023", "rule": "C3.2-ksha-two-vowel-signs-stray", "source": "hand", "input": "\u0b95\u0bcd\u0bb7\u0bc7\u0bc7", "letters": ["\u0b95\u0bcd\u0bb7\u0bc7"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 12}]}
+{"id": "let-024", "rule": "C3.2-ksha-pulli-then-vowel-sign-stray", "source": "hand", "input": "\u0b95\u0bcd\u0bb7\u0bcd\u0bbe", "letters": ["\u0b95\u0bcd\u0bb7\u0bcd"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 12}]}
+{"id": "let-025", "rule": "C3.2-ksha-vowel-sign-then-pulli-stray", "source": "hand", "input": "\u0b95\u0bcd\u0bb7\u0bc7\u0bcd", "letters": ["\u0b95\u0bcd\u0bb7\u0bc7"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 12}]}
+{"id": "let-026", "rule": "C3.2-ksha-followed-by-0bd7-stray", "source": "hand", "input": "\u0b95\u0bcd\u0bb7\u0bd7", "letters": ["\u0b95\u0bcd\u0bb7"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 9}]}
+{"id": "let-027", "rule": "C3.2-ksha-nearmiss-sa", "source": "hand", "input": "க்ஸ", "letters": ["க்", "ஸ"], "diagnostics": []}
+{"id": "let-028", "rule": "C3.2-ksha-nearmiss-no-pulli", "source": "hand", "input": "கஷ", "letters": ["க", "ஷ"], "diagnostics": []}
+{"id": "let-029", "rule": "C3.3-all-18-tamil-consonants", "source": "hand", "input": "கஙசஞடணதநனபமயரறலளழவ", "letters": ["க", "ங", "ச", "ஞ", "ட", "ண", "த", "ந", "ன", "ப", "ம", "ய", "ர", "ற", "ல", "ள", "ழ", "வ"], "diagnostics": []}
+{"id": "let-030", "rule": "C3.3-all-4-grantha-consonants", "source": "hand", "input": "ஜஷஸஹ", "letters": ["ஜ", "ஷ", "ஸ", "ஹ"], "diagnostics": []}
+{"id": "let-031", "rule": "C3.3-all-11-vowel-signs-and-pulli", "source": "hand", "input": "காகிகீகுகூகெகேகைகொகோகௌக்", "letters": ["கா", "கி", "கீ", "கு", "கூ", "கெ", "கே", "கை", "கொ", "கோ", "கௌ", "க்"], "diagnostics": []}
+{"id": "let-032", "rule": "C3.3-non-conjunct-clusters", "source": "hand", "input": "முத்தைத்தரு", "letters": ["மு", "த்", "தை", "த்", "த", "ரு"], "diagnostics": []}
+{"id": "let-033", "rule": "C3.3-consonant-two-vowel-signs-stray", "source": "hand", "input": "\u0b95\u0bbf\u0bbe", "letters": ["\u0b95\u0bbf"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 6}]}
+{"id": "let-034", "rule": "C3.3-consonant-pulli-then-sign-stray", "source": "hand", "input": "\u0b95\u0bcd\u0bbe", "letters": ["\u0b95\u0bcd"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 6}]}
+{"id": "let-035", "rule": "C3.3-consonant-sign-then-pulli-stray", "source": "hand", "input": "\u0b95\u0bbf\u0bcd", "letters": ["\u0b95\u0bbf"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 6}]}
+{"id": "let-036", "rule": "C3.3-consonant-two-pullis-stray", "source": "hand", "input": "\u0b95\u0bcd\u0bcd", "letters": ["\u0b95\u0bcd"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 6}]}
+{"id": "let-037", "rule": "C3.3-consonant-followed-by-0bd7-stray", "source": "hand", "input": "\u0b95\u0bd7", "letters": ["\u0b95"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 3}]}
+{"id": "let-038", "rule": "C3.4-all-12-independent-vowels", "source": "hand", "input": "அஆஇஈஉஊஎஏஐஒஓஔ", "letters": ["அ", "ஆ", "இ", "ஈ", "உ", "ஊ", "எ", "ஏ", "ஐ", "ஒ", "ஓ", "ஔ"], "diagnostics": []}
+{"id": "let-039", "rule": "C3.4-aytham-standalone", "source": "hand", "input": "ஃ", "letters": ["ஃ"], "diagnostics": []}
+{"id": "let-040", "rule": "C3.4-indep-vowel-followed-by-sign-stray", "source": "hand", "input": "\u0b85\u0bbe\u0b85\u0bcd", "letters": ["\u0b85", "\u0b85"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 3}, {"kind": "stray_mark", "byte_offset": 9}]}
+{"id": "let-041", "rule": "C3.4-aytham-followed-by-sign-stray", "source": "hand", "input": "\u0b83\u0bbf", "letters": ["\u0b83"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 3}]}
+{"id": "let-042", "rule": "C3.5-leading-stray-vowel-sign", "source": "hand", "input": "\u0bbf\u0b95", "letters": ["\u0b95"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 0}]}
+{"id": "let-043", "rule": "C3.5-standalone-pulli", "source": "hand", "input": "\u0bcd", "letters": [], "diagnostics": [{"kind": "stray_mark", "byte_offset": 0}]}
+{"id": "let-044", "rule": "C3.5-standalone-0bd7", "source": "hand", "input": "\u0bd7", "letters": [], "diagnostics": [{"kind": "stray_mark", "byte_offset": 0}]}
+{"id": "let-045", "rule": "C3.5-consecutive-stray-marks", "source": "hand", "input": "\u0bbf\u0bc0\u0bcd\u0bd7", "letters": [], "diagnostics": [{"kind": "stray_mark", "byte_offset": 0}, {"kind": "stray_mark", "byte_offset": 3}, {"kind": "stray_mark", "byte_offset": 6}, {"kind": "stray_mark", "byte_offset": 9}]}
+{"id": "let-046", "rule": "C3.5-stray-mark-after-space-and-latin", "source": "hand", "input": "\u0b95 \u0bbea\u0bbf\u0ba4", "letters": ["\u0b95", "\u0ba4"], "diagnostics": [{"kind": "stray_mark", "byte_offset": 4}, {"kind": "stray_mark", "byte_offset": 8}]}
+{"id": "let-047", "rule": "C3.6-om-is-other", "source": "hand", "input": "ௐ", "letters": [], "diagnostics": []}
+{"id": "let-048", "rule": "C3.6-tamil-digits-and-symbols-are-other", "source": "hand", "input": "௦௧௨௰௱௲\u0bf3\u0bf9\u0bfa", "letters": [], "diagnostics": []}
+{"id": "let-049", "rule": "C3.6-stray-mark-after-om", "source": "hand", "input": "\u0bd0\u0bbe", "letters": [], "diagnostics": [{"kind": "stray_mark", "byte_offset": 3}]}
+{"id": "let-050", "rule": "C3.6-mixed-scripts-and-spaces", "source": "hand", "input": "a1 தமிழ், ௐ ௧!", "letters": ["த", "மி", "ழ்"], "diagnostics": []}
+{"id": "let-051", "rule": "C3.6-multiword-tamil-with-space", "source": "hand", "input": "தமிழ் நாடு", "letters": ["த", "மி", "ழ்", "நா", "டு"], "diagnostics": []}

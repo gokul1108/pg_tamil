@@ -171,8 +171,17 @@ Append one section per change request, using the format in `orchestration.md` §
   - Changed: "every output character has a `Some` source" is now stated as holding for `prov` from `roman_key_indexed`. For any other `prov`, a character with no `Some` source gets the empty range at the previous range's end (0 for the first), and C10 ignores empty ranges in unions.
 - **Why the union.** It matches C7's digraph rule and C2 step 4. In C10 the ranges only feed a union over a matched interval that is then widened to whole C4 tokens, so the union reading can only widen a highlight within a token, never move it to another token.
 - **Affected tasks.** T3.3 (implements it). T3.6 and T4.3 consume it unchanged.
-- **Advisor verdict.** Pending (GPT 6.3 Astra, `high`).
+- **Advisor verdict.** Deferred to gate G3 under the owner's review rule below.
 - **Applied.** 12 December 2026, to the specs.
+
+## Owner directive · Review budget (12 December 2026)
+
+The project owner asked for fewer reviews. Until the owner says otherwise, this overrides `orchestration.md` §3 rule 4 and §6–§9 where they differ:
+
+- **One review per task.** A fresh Gemini 4 Neon run reviews each task once.
+- **The orchestrator fixes the findings itself** (any size that changes no interface) and re-runs the task's verify commands. No second review round. A finding that changes an interface, or is too large to fix inline, goes back to the implementer, and the orchestrator checks the fix itself.
+- **The advisor is called only at gates** (G0–G8) and for the fixture-set reviews (T1.4, T3.0, T4.0). Small clarifying CRs are applied by the orchestrator and checked at the next gate. A CR that changes a golden value or an interface still goes to the advisor.
+- **Whole-lane reviews before G1, G3 and G5 stay**, as part of those gates.
 
 ## Gate A1 · Spec freeze: GO
 

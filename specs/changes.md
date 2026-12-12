@@ -161,6 +161,19 @@ Append one section per change request, using the format in `orchestration.md` §
 - **Advisor verdict.** **GO**: A1 round 7, Gemini 4 Neon, `xhigh`. Its two optional items were applied: the Vitest `--exclude` CLI flag, and a readiness check in the `node` job.
 - **Applied.** 12 December 2026, to the specs only.
 
+## CR-8 · `roman_skeleton_indexed` provenance for multi-character rewrites
+
+- **Motivation.** T3.3 reported BLOCKED: C7 did not say which ranges `ei → ai` (step 4) and `ntr → nr` (step 6) give their outputs. Two related points were also implicit: how `prov` is indexed, and whether a `None` unit can change the output string.
+- **Contract diff (C7, provenance bullets).**
+  - New: `prov` has one entry per byte of `roman`; a character's units are those on its bytes; bytes past the end of `prov` count as `None`.
+  - New: a rule that matches several characters and emits several gives **every** emitted character the union of all matched characters (as C2 step 4). Positional splits are not used.
+  - Changed: a `None` unit contributes nothing to any range but never changes the output string; `roman_skeleton_indexed(roman, prov).0 == roman_skeleton(roman)` for every `prov`.
+  - Changed: "every output character has a `Some` source" is now stated as holding for `prov` from `roman_key_indexed`. For any other `prov`, a character with no `Some` source gets the empty range at the previous range's end (0 for the first), and C10 ignores empty ranges in unions.
+- **Why the union.** It matches C7's digraph rule and C2 step 4. In C10 the ranges only feed a union over a matched interval that is then widened to whole C4 tokens, so the union reading can only widen a highlight within a token, never move it to another token.
+- **Affected tasks.** T3.3 (implements it). T3.6 and T4.3 consume it unchanged.
+- **Advisor verdict.** Pending (GPT 6.3 Astra, `high`).
+- **Applied.** 12 December 2026, to the specs.
+
 ## Gate A1 · Spec freeze: GO
 
 - **Date.** 12 December 2026.

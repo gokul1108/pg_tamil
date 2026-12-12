@@ -317,11 +317,13 @@ The function is **not idempotent**: `roman_skeleton("aaae") == "ae"`, and that v
 
 `roman_skeleton_indexed(roman, prov: &[Option<usize>]) -> (String, Vec<Range<usize>>)` gives each output character a range of C3 unit indices: the minimum through the maximum, plus one, of the units of the input characters it came from.
 
+- `prov` has one entry per byte of `roman`, as `roman_key_indexed` returns it. A character's units are those on its bytes. Bytes past the end of `prov` count as `None`.
 - A digraph output (`th → t`) takes the union of both input characters.
 - Each character of a multi-character output (`x → ks`) takes the units of its single input.
+- When a rule matches several characters and emits several (`ei → ai`, `ntr → nr`), **every** emitted character takes the union of all the matched characters (CR-8). This is the same rule as C2 step 4.
 - A collapsed run takes the union of the whole run.
-- Deleted characters, including `h`, spaces and characters whose unit is `None`, contribute nothing.
-- Every output character has at least one source unit with `Some` index.
+- Deleted characters, including `h`, spaces and characters whose unit is `None`, contribute nothing to any range. A `None` unit never changes the output string: `roman_skeleton_indexed(roman, prov).0 == roman_skeleton(roman)` for every `prov`.
+- For `prov` from `roman_key_indexed`, every output character has at least one source unit with `Some` index (only joining spaces are `None`). For any other `prov`, an output character with no `Some` source gets the empty range `e..e`, where `e` is the end of the previous character's range, or 0 for the first. Callers ignore empty ranges when taking a union (C10).
 
 | Input | `roman_skeleton` |
 |---|---|

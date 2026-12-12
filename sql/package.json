@@ -4,8 +4,13 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
+  "exports": {
+    "./db": "./src/db.ts"
+  },
   "scripts": {
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc -p .",
+    "locale-gate": "node ../scripts/locale-gate.ts"
   },
   "dependencies": {
     "pg": "^8.23.1"

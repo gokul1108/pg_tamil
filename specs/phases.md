@@ -75,7 +75,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T0.1 | Repository scaffold, CI, Docker | O | Orchestrator | A1 | ✅ | main session |
 | T0.2 | Schema migrations, roles, locale gate | B | Opus 5.5 | T0.1 | 🟨 | W1 delegated run |
 | T0.3 | Edition importer and sample edition | B | Opus 5.5 | T0.2 | ⬜ | |
-| T0.4 | Evaluation harness and statistics | C | Opus 5.5 | T0.1 | 🟦 | W1 delegated run |
+| T0.4 | Evaluation harness and statistics | C | Opus 5.5 | T0.1 | 🟨 | W1 delegated run |
 | T0.5 | Comparison Runs A–C | C | Opus 5.5 | T0.3, T0.4, H0 | ⬜ | |
 | H0 | Licence, 20 songs, 50 pilot labels | — | Project owner | — | ⬜ | |
 | H1 | Neon project, owner sign-off for billable operations, credentials | — | Project owner | — | ⬜ | |

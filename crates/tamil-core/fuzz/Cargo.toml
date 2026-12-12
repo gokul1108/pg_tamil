@@ -1,0 +1,23 @@
+[package]
+name = "tamil-core-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+tamil-core = { path = ".." }
+
+[[bin]]
+name = "analyze"
+path = "fuzz_targets/analyze.rs"
+test = false
+doc = false
+bench = false
+
+# Kept out of the root workspace; run with `cargo +nightly fuzz run analyze`.
+[workspace]
+members = ["."]

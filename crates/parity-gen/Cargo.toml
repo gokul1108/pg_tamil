@@ -1,0 +1,15 @@
+[package]
+name = "parity-gen"
+description = "Writes native canonical JSONL for native/WASM parity checks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+tamil-core.workspace = true
+tamil-search.workspace = true
+
+[lints]
+workspace = true

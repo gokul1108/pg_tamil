@@ -1,0 +1,20 @@
+[package]
+name = "pg-tamil-wasm"
+description = "WASM bindings for the pg_tamil core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tamil-core.workspace = true
+tamil-search.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

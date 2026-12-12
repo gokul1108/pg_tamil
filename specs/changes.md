@@ -1,0 +1,188 @@
+# Change requests against contracts.md
+
+Append one section per change request, using the format in `orchestration.md` §6. Never edit a change request after it has been applied; add a new one instead.
+
+## CR-0 · Initial freeze
+
+- **Motivation:** First version of the contracts, derived from plan revision 0.2.
+- **Diff:** Whole file.
+- **Affected tasks:** All.
+- **Advisor verdict:** Pending A1.
+- **Applied:** —
+
+## CR-1 · A1 round-1 findings
+
+- **Motivation.** The advisor's A1 review (GPT 6.3 Astra, `xhigh`) returned NO-GO with 17 required changes.
+- **Diff.** Contracts freeze candidate 2. It changes:
+  - C2: re-NFC, bare-ள folds, single pass, punctuation runs, provenance map;
+  - C3: explicit inventories and conjunct limits;
+  - C4: explicit classes and snake_case;
+  - C6: per-token processing, first match wins, Latin kept;
+  - C7: single application, with an example of non-idempotence;
+  - C8: same-script sandhi, best-first enumeration with a work cap, the full sort key, complete goldens;
+  - C10: the `TermStats` API, the `Ranking`, `Branch` and `AliasHit` types, u64 arithmetic, the Levenshtein substring rule, display-span provenance, cross-line songs, suggestions;
+  - C11: edition resolution and `UnknownEdition`;
+  - C12: `StatsInvalid`;
+  - C14: per-edition `term_stats`, `NOLOGIN` roles with enumerated grants, three credentials;
+  - C15: full normative SQL with filters before limits;
+  - C17: new expectation fields, ranking fixtures, canonical JSON.
+
+  `phases.md` and `orchestration.md` were regenerated to match: task splits, dependencies, waves, the merge rule, and the separation between test authors and reviewers. Plan revision 0.3 amendments A1–A9.
+- **Affected tasks.** All. No code exists yet.
+- **Advisor verdict.** Pending A1 round 2.
+- **Applied.** 12 December 2026, to the specs only.
+
+## CR-2 · A1 round-2 findings
+
+- **Motivation.** The A1 round-2 review (GPT 6.3 Astra, `xhigh`) returned NO-GO with 14 required changes.
+- **Diff.** Contracts freeze candidate 3. It changes:
+  - C2: group-based NFC provenance, with a reordering example;
+  - C4, C6 and C7: native token JSON, `Option` provenance for separators, multi-character provenance;
+  - C8: searchable-token eligibility, adjacency, Latin lowercasing, `VariantToken` with `source_tokens`, the exact best-first enumeration, `Fragment.ubiquitous`, `stats_song_count`, all eight capped variants;
+  - C10: `rank(plan, candidates)` with no separate stats or support, letter alignment and leftmost-valid rule, merged-token weights, the evidence table and `RareTerm`, highlight merging, the alias tier and `AliasMatch`, the cross-line rules (at least 2 lines, capped, song-only success), `MatchKind`, the song merge;
+  - C11: status mapping and `supporting_line_nos`;
+  - C12: error code casing and `InvalidInput`;
+  - C14: `corpus_stats.rebuilt_at`;
+  - C15: full SQL for Branches D and E, parameter construction, branch-skip rules, executor output. D and E were checked on PostgreSQL with sample data;
+  - C17: native versus boundary JSON, split minima, negative families;
+  - new C18: normative wire examples.
+
+  The oracle now uses the exact C3 inventory, the ASCII consonant check and the adjacency rule, and outputs variant tokens. `phases.md` and `orchestration.md` changed: a dependency fix (T4.1b, then T4.1c, then T4.4a; T0.3 before T4.2a and Q.2; Q.1 before G3 final), the write, backfill and stats-cache protocol, regenerated waves, ownership exceptions, `build(root)` commits, G2 scope, G3 final measured on real candidates, G8 thresholds, the held-out guard in `loadLabels`, the freeze-check scope. Plan amendments A10–A13.
+- **Affected tasks.** All. No code exists yet.
+- **Advisor verdict.** Pending A1 round 3.
+- **Applied.** 12 December 2026, to the specs only.
+
+
+## CR-3 · Reserved role prefix
+
+- **Motivation.** The A1 round-3 run found that PostgreSQL reserves role names starting with `pg_`, so `CREATE ROLE pg_tamil_reader` fails. That run stopped early when the advisor hit its usage limit.
+- **Diff.** C14 and phases.md: the application roles are renamed `tamil_reader` and `tamil_writer`. The C14 migrations (0002 and 0003) were then run on a local PostgreSQL:
+  - all statements succeed;
+  - the reader can insert into `search_feedback`;
+  - the reader gets `permission denied` when it selects from `search_feedback`.
+- **Affected tasks.** T0.2, T5.1, T5.3.
+- **Advisor verdict.** A1 round 3 (Gemini 4 Neon, standing in as advisor) confirmed the migrations and grants on a local PostgreSQL. Its verdict on the whole package is under CR-4.
+- **Applied.** 12 December 2026, to the specs only.
+
+## CR-4 · A1 round-3 findings
+
+- **Motivation.** A1 round 3 ran with Gemini 4 Neon as advisor, because GPT 6.3 Astra had hit its usage limit and the owner asked for the switch. The verdict was **NO-GO**, with 3 critical and 7 important findings. It confirmed every spot-checked golden, including 6873, `[0,55)`/`[0,19)`, the C2 provenance, the T1.x and T3.6 offsets, N = 5 ubiquity, `முத்தை சரவண` = 7000, `palli` 6649, the A10 sums and the statistics values.
+- **Diff.**
+  1. **Span units at the WASM boundary.** C4 no longer says every JSON span is UTF-16. It adds `span::utf16_to_bytes`. C12 defines what WASM `verify` and `rank` accept on input: `"byte"` or `"utf16"`. Token spans are strict and give `InvalidInput` when bad. Alias spans are never rejected: an unconvertible offset becomes `len + 1`, which C10 then ignores, so WASM and native results stay identical. C18 now lists output conversion only. Phases conventions, T1.3, T3.7, T4.2b, T4.3 and T4.4a are aligned.
+  2. **Signatures.** T3.2 and T3.3 now use `Vec<Option<usize>>` and `&[Option<usize>]`, as C6 and C7 do.
+  3. **C7 pass semantics.** In steps 2–4, each listed rule is its own pass, run in order. This matches the oracle. New goldens: `aae → e`, `aee → ai`, `paei → pai`. T3.3 has a new test for them.
+  4. **Import split.** T0.3's `importEdition` stays source-only and WASM-free. T4.1a adds `importEditionWithKeys(pool, dir)`, extracts `writeSource`, and switches the CLI to the new function.
+  5. **Stats wiring.** `loadTermStats` and `invalidateTermStats` move to `lib/db/stats.ts` (T4.1a). `rebuildTermStats` invalidates after it commits. T4.4a only consumes them.
+  6. **Ownership.** Lane C excludes `reports/neon-latency.json`, which fixes the W15 clash. Owned paths now include `docs/operations.md` (Lane E), `fixtures/README.md` (Lane T), and `docs/en/**`, `docs/ta/**` and `docs/licences.md` (Lane O). The same-lane wave pairs are listed in full. The doubled `parity.sh` path is fixed.
+  7. **G3 final** has one rule everywhere (phases, orchestration, plan): the opening line is in the actual Branch C top 50 **and** `skeleton_distance_bp ≤ 3500`. **Q.6** is split: step 1 (split and test freeze) comes before T4.5, and steps 2–3 (alias curation and freeze) come after T5.2 and before any `--final` run.
+  8. **`cross_line_all_ubiquitous_capped`** now uses two distinct fragments on two lines with synthetic ubiquitous stats.
+  9. **Oracle C6.** `roman_key` no longer applies C8's searchability filter (`é test → é test`). C6 states that empty transliterations are omitted. C10 deduplication breaks ties by lower `alias_id`, then input order. The C6 (16 rows, 17 inputs) and C7 (13 rows) goldens were re-run against the oracle: 0 mismatches. The C8 plan code is untouched.
+  10. **Drift.** Plan A5 now reads `tamil_rank(plan, candidates)` and §Q reads 1,350 queries. The C8 test lists say "nine rows plus the capped example". T6.3 parity covers `tamil_letters`. The Q.4 freeze check excludes test code.
+  - **Optional items also applied.**
+    - C1: `fuzzy_enabled` counts searchable tokens only.
+    - C8: gemination before `க்ஷ`.
+    - C10: `saturating_sub` for `sim`.
+    - Branch C is skipped when there are no skeleton variants.
+    - T8.2 depends on T5.1.
+    - T5.1: `page.tsx` is Modify, and song-only hits get rendering and a test.
+    - Status headers bumped.
+- **Risks noted, no change.** Split-minima headroom under the family-6 pin; Branch D's global limit of 100; Branch C's `DISTINCT ON` choosing by distance before cost; forced-index plan tests. These are watched at Q.6, G4 and T5.3.
+- **Affected tasks.** T0.3, T1.3, T3.2, T3.3, T3.4, T3.7, T4.1a, T4.2b, T4.3, T4.4a, T5.1, T6.3, T8.1–T8.4, Q.4, Q.6.
+- **Advisor verdict.** A1 round 4 (Gemini 4 Neon) confirmed all 10 items resolved and re-verified the goldens numerically. Its one remaining finding is under CR-5.
+- **Applied.** 12 December 2026, to the specs only.
+
+## CR-5 · A1 round-4 finding
+
+- **Motivation.** A1 round 4 (Gemini 4 Neon) gave **NO-GO** with one important finding. CR-4 asked T4.3 for a WASM test and for ranking parity, but T4.3 did not own the WASM test files, and its verify step did not run the WASM suite.
+- **Diff.**
+  - T4.3's ownership exception and file list now include `bindings/wasm/test/parity.test.ts` (Modify) and `bindings/wasm/test/rank.test.ts` (Create). W9 has no Lane D task, so this causes no conflict.
+  - T4.3 Step 4 now also runs `pnpm --filter @pg-tamil/wasm test`.
+- **Optional items also applied.**
+  - C4: the table row reads "WASM and boundary JSON".
+  - T4.1a: also runs the importer tests. Adds the `@pg-tamil/importer/source` subpath, so T4.2a and the `sql` CI job never load WASM.
+  - T3.5: lists `song_count`.
+  - T5.3: wording matches the Lane C carve-out.
+  - T5.1: song-only hits link to the song page with the supporting lines.
+  - T6.1: every C12 error raises SQLSTATE 22023, with the error object as JSON in `DETAIL`, for parity.
+  - T4.5: CLIs never contain the literal `test.jsonl`.
+  - CR-4: the C6 row count is corrected.
+- **Affected tasks.** T3.5, T4.1a, T4.2a, T4.3, T4.5, T5.1, T5.3, T6.1.
+- **Advisor verdict.** A1 round 5 (Gemini 4 Neon) confirmed the main T4.3 fix. It found two follow-up issues, recorded under CR-6.
+- **Applied.** 12 December 2026, to the specs only.
+
+## CR-6 · A1 round-5 findings
+
+- **Motivation.** A1 round 5 (Gemini 4 Neon) gave **NO-GO** with two important findings.
+  - The `@pg-tamil/importer/source` subpath added in CR-5 was defined in T4.1a (W9), but T4.2a (W3) and T0.5 (W7) used it first.
+  - Adding `fixtures/ranking` to parity in T4.3 implied editing `parity.sh`, which T4.3 did not own.
+- **Diff.**
+  1. **Importer exports.**
+     - T0.3 now adds the `"./source"` export to the importer's `package.json`. That file belongs to Lane B and is created by T0.1.
+     - T0.5 and T4.2a import from it directly.
+     - T4.1a only adds `"./with-keys"` and leaves `"./source"` untouched. It also runs the `@pg-tamil/sql` tests, and tests in a fresh process that loading `./source` never loads WASM.
+  2. **Parity root.** `parity-gen` now takes the fixtures root and processes every subdirectory it has a handler for. Its handlers grow in T2.2, T3.7 and T4.3, but `parity.sh` never lists directories. T3.7 and T4.3 therefore edit only `parity-gen` and `parity.test.ts`, which they already own.
+- **Optional items also applied.**
+  - Lane B lists `neon-latency.json` directly.
+  - T4.3 Step 2 also runs the WASM `rank` test.
+  - T6.1 tests check the `DETAIL` JSON for two errors.
+  - Status headers bumped to freeze candidate 5.
+- **Risks addressed.**
+  - T0.1: the `node` CI job now builds WASM first and leaves `@pg-tamil/sql` to the `sql` job.
+  - T2.1: `@pg-tamil/wasm` runs the build in `pretest`.
+  - The risks carried over from CR-4 still apply.
+- **Affected tasks.** T0.3, T0.5, T2.2, T4.1a, T4.2a, T4.3, T6.1.
+- **Advisor verdict.** A1 round 6 (Gemini 4 Neon) confirmed both fixes against the wave order and lane ownership. Its CI-wiring findings are under CR-7.
+- **Applied.** 12 December 2026, to the specs only.
+
+## CR-7 · A1 round-6 findings
+
+- **Motivation.** A1 round 6 (Gemini 4 Neon) gave **NO-GO** with two important CI-wiring findings.
+  - `parity.test.ts` sat inside the default `@pg-tamil/wasm` `test` script, so it would fail in the `node` job and in clean worktrees, where no native parity output exists.
+  - The `node` job had no PgBouncer, which the `@pg-tamil/lib` tests use, and the `--release` flags were inconsistent.
+- **Diff.**
+  1. **Parity scripts (T2.2).** T2.2 now modifies `bindings/wasm/package.json`.
+     - `test` runs unit tests only.
+     - `test:parity` builds and runs `parity.test.ts`.
+     - `parity.sh` runs `parity-gen`, then `test:parity`.
+     - Step 1 also checks that `test` passes with no native output present.
+  2. **CI (T0.1).**
+     - `node` starts `docker/compose.yml` (PostgreSQL on 54317, PgBouncer on 64317) and builds WASM with `--release`.
+     - `sql` installs packages first.
+     - `wasm` uses `--release`.
+- **Optional items also applied.**
+  - T2.1 lists `package.json`.
+  - T6.1's intro names `tamil_plan_query`.
+  - T6.3 runs the pgrx adapter only when `PG_TAMIL_PGRX_URL` is set, which the orchestrator's `pgrx` CI job does. It names the four parity directories.
+  - The redundant T5.3 exception row is removed, because Lane B owns `neon-latency.json` directly.
+  - T4.1a forbids a runtime package cycle between `lib` and `importer`.
+  - Status headers bumped to freeze candidate 6.
+- **Orchestrator follow-ups, not spec changes.** Wire WASM into the `e2e` CI job at T2.3, and `docker/compose.yml` at T4.4b.
+- **Affected tasks.** T0.1, T2.1, T2.2, T4.1a, T6.1, T6.3.
+- **Advisor verdict.** **GO**: A1 round 7, Gemini 4 Neon, `xhigh`. Its two optional items were applied: the Vitest `--exclude` CLI flag, and a readiness check in the `node` job.
+- **Applied.** 12 December 2026, to the specs only.
+
+## Gate A1 · Spec freeze: GO
+
+- **Date.** 12 December 2026.
+- **Signed by.** Advisor A1 round 7, run by Gemini 4 Neon at `xhigh`. GPT 6.3 Astra had hit its usage limit during round 3, and the owner asked for the switch.
+- **History.**
+
+  | Round | Verdict | Change request |
+  |---|---|---|
+  | 1 | NO-GO | CR-1 |
+  | 2 | NO-GO | CR-2 |
+  | 3 | NO-GO | CR-3 and CR-4 |
+  | 4 | NO-GO | CR-5 |
+  | 5 | NO-GO | CR-6 |
+  | 6 | NO-GO | CR-7 |
+  | 7 | **GO** | none |
+
+- **Frozen set.** `contracts.md` (freeze candidate 6), `phases.md`, `orchestration.md` and `reference/keys_oracle.py`. From here on, changes go only through a CR (`orchestration.md` §6).
+- **Watch items carried forward.**
+  - Split-minima headroom with family 6 pinned to dev (Q.6).
+  - Branch D's global limit of 100 lines, and Branch C's `DISTINCT ON` choosing by distance before cost (G4).
+  - Forced-index plan tests vs. real plans on PostgreSQL 16–18 and Neon (T4.2a and T5.3).
+  - pnpm topological order and `pretest` in the `node` job.
+  - Wiring `PG_TAMIL_PGRX_URL` into the `pgrx` CI job at T6.3.
+  - `e2e` CI wiring at T2.3 and T4.4b.
+- **Next.** S0, which commits the specs and needs the owner's approval. Then W0.

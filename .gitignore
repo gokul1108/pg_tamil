@@ -1,0 +1,16 @@
+# Build output
+target/
+node_modules/
+.next/
+pkg/
+dist/
+/tmp
+__pycache__/
+*.pyc
+
+# Local secrets and env files
+.env*
+!.env.example
+
+# OS / editor
+.DS_Store

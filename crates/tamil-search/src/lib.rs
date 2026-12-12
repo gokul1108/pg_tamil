@@ -2,5 +2,5 @@
 
 mod skeleton;
 
-pub use skeleton::roman_skeleton;
+pub use skeleton::{roman_skeleton, roman_skeleton_indexed};
 pub use tamil_core::RulesVersion;

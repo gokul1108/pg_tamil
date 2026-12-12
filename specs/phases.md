@@ -73,7 +73,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | S0 | `git init`, commit specs and plan | O | Orchestrator | — | ✅ | 009fd5a |
 | A1 | Spec freeze gate | — | Advisor | S0 | ✅ | changes.md, round 7 |
 | T0.1 | Repository scaffold, CI, Docker | O | Orchestrator | A1 | ✅ | main session |
-| T0.2 | Schema migrations, roles, locale gate | B | Opus 5.5 | T0.1 | 🟨 | W1 delegated run |
+| T0.2 | Schema migrations, roles, locale gate | B | Opus 5.5 | T0.1 | ✅ | W1, review APPROVE |
 | T0.3 | Edition importer and sample edition | B | Opus 5.5 | T0.2 | ⬜ | |
 | T0.4 | Evaluation harness and statistics | C | Opus 5.5 | T0.1 | 🟨 | W1 delegated run |
 | T0.5 | Comparison Runs A–C | C | Opus 5.5 | T0.3, T0.4, H0 | ⬜ | |

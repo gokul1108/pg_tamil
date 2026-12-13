@@ -168,6 +168,9 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
+      '@pg-tamil/importer':
+        specifier: workspace:0.1.0
+        version: link:../examples/thiruppugazh/importer
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5

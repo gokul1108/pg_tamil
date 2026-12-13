@@ -1,0 +1,50 @@
+[
+  {
+    "normalized": "முத்தைத்தரு பத்தித் திருநகை",
+    "compact_ascii": "muttYttarupattittirunakY",
+    "roman_key": "muththaiththaru paththith thirunagai",
+    "roman_skeleton": "mutaitarupatitirunakai"
+  },
+  {
+    "normalized": "அத்திக்கிறை சத்திச் சரவண",
+    "compact_ascii": "xattikkiRYcatticcaravaNa",
+    "roman_key": "aththikkirai saththis saravana",
+    "roman_skeleton": "atikiraisatisaravana"
+  },
+  {
+    "normalized": "பெருமாளே",
+    "compact_ascii": "perumALE",
+    "roman_key": "perumaale",
+    "roman_skeleton": "perumale"
+  },
+  {
+    "normalized": "பள்ளி அறையில் படித்தான்",
+    "compact_ascii": "paLLixaRYyilpaTittAQ",
+    "roman_key": "palli araiyil padiththaan",
+    "roman_skeleton": "paliaraiyilpatitan"
+  },
+  {
+    "normalized": "பல்லி சுவரில் ஓடியது",
+    "compact_ascii": "pallicuvarilxOTiyatu",
+    "roman_key": "palli suvaril odiyathu",
+    "roman_skeleton": "palisuvarilotiyatu"
+  },
+  {
+    "normalized": "திருப்புகழ் மாதிரி",
+    "compact_ascii": "tiruppukazmAtiri",
+    "roman_key": "thiruppugazh maathiri",
+    "roman_skeleton": "tirupukalmatiri"
+  },
+  {
+    "normalized": "முருகன் temple வழிபாடு",
+    "compact_ascii": "murukaQvazipATu",
+    "roman_key": "murugan temple vazhipaadu",
+    "roman_skeleton": "murukantemplevalipatu"
+  },
+  {
+    "normalized": "முத்தை தரு",
+    "compact_ascii": "muttYtaru",
+    "roman_key": "muththai tharu",
+    "roman_skeleton": "mutaitaru"
+  }
+]

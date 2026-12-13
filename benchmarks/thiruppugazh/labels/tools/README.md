@@ -59,3 +59,43 @@ Only approved labels with two votes are eligible for `dev.jsonl` or `test.jsonl`
 Validation uses the harness loader. Reading a held-out file or a label with
 `split` set to `test` requires `PG_TAMIL_FINAL_AUTH` matching a recorded
 final-run authorization in `specs/changes.md`. Keep proposals in a working file.
+
+## Inter-annotator agreement (Cohen's κ)
+
+```sh
+pnpm --silent labels:kappa working.jsonl --category literary
+```
+
+The command prints one JSON report for the category. It reads the file through
+the harness loader, so the schema and the held-out guard apply exactly as for
+validation, and working files may hold any review state.
+
+- **Which labels count.** Every label in the category with exactly two votes,
+  whatever its `review.state`. κ measures the original paired verdicts before
+  adjudication or approval filtering (C17, CR-10), and adjudication changes only
+  the state, so approved, disputed and rejected labels count the same as
+  proposed ones. Labels with zero or one vote are left out of the table and
+  listed under `excluded` with their vote count. `labels` is the number counted.
+- **Table.** `table[row][column]` counts labels by verdict, with index 0 for
+  `accept` and 1 for `reject` (the order is echoed in `verdicts`). Rows are the
+  verdicts of the pair's reviewer with the lower ID (JavaScript string order),
+  and columns those of the higher ID. The order of the votes inside a label does
+  not matter.
+- **Reviewer pairs.** Each distinct reviewer pair gets its own table and κ
+  under `pairs`. When the category has exactly one pair, the top-level
+  `reviewers`, `table` and `kappa` are that pair's. When it has more than one,
+  they are `null` and `undefined_reason` says how many pairs there are.
+  Cohen's κ assumes the same two raters judged every item. Pooling different
+  pairs into one table would mix each reviewer's bias into the chance term,
+  and which reviewer lands in the row would depend only on how IDs sort, so a
+  pooled number would not be a Cohen's κ. Q.5 should therefore keep one pair
+  per category; if it cannot, it applies the κ < 0.6 re-review rule to each
+  pair that reviewed the category.
+- **Undefined κ.** `kappa` is `null` and `undefined_reason` explains why when
+  κ = (pₒ − pₑ) / (1 − pₑ) has a zero denominator: no label in the category
+  has two votes, or every verdict is the same (`accept` or `reject`), so chance
+  agreement pₑ is 1. Complete disagreement is defined and gives κ = −1.
+
+κ is computed as (n·agree − Σ rowᵢ·colᵢ) / (n² − Σ rowᵢ·colᵢ) in integers,
+so only the final division rounds. The shared contract rules allow evaluation
+statistics such as κ to be floats.

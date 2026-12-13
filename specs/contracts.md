@@ -67,7 +67,7 @@ Steps, in order:
 5. **Editorial punctuation.**
    - A maximal run of 2 or more characters drawn from `.` and `…` (U+2026) becomes one U+0020. A single `…` or `.` stays.
    - Each `-`, `–` (U+2013) or `—` (U+2014) that has a complete Tamil letter (C3) immediately on both sides becomes U+0020.
-6. **Spaces.** U+0009, U+000A, U+000D, U+00A0, U+2000–U+200A, U+202F, U+205F and U+3000 become U+0020. Collapse runs of U+0020 to one, and trim both ends.
+6. **Spaces.** U+0009, U+000A, U+000D, U+00A0, U+2000–U+200A, U+202F, U+205F and U+3000 become U+0020. Collapse runs of U+0020 to one, and trim both ends. Only the listed scalars are replaced, and only U+0020 is collapsed and trimmed: other `White_Space` scalars, such as U+2028, are kept.
 
 **Offset map, by provenance.** Every output scalar has a provenance: an interval of original bytes. Each step carries provenance forward as follows. Here *union* means the smallest interval that contains all the given intervals.
 
@@ -107,7 +107,7 @@ Matching, in priority order at each position:
 2. **`க்ஷ`**: க U+0BCD ஷ, plus at most one vowel sign or pulli. It is one letter.
 3. A consonant plus at most one vowel sign or pulli, as one letter.
 4. An independent vowel or `ஃ`, as one letter.
-5. A vowel sign, pulli or U+0BD7 with no consonant before it is its own `Other` unit, and gives `Diagnostic::StrayMark { byte_offset }`.
+5. Any vowel sign, pulli or U+0BD7 left unconsumed by rules 1–4 is its own `Other` unit, and gives `Diagnostic::StrayMark { byte_offset }`. Example: U+0BD7 does not block the C2 fold, so `கெளௗ` normalizes to `கௌௗ`, which is one letter `கௌ` and a stray mark at byte 6.
 6. Any other scalar is its own `Other` unit, with its script taken from C4.
 
 **Conjunct expansion.** For C5 and C6, `க்ஷ` encodes as க்+ஷ(+sign), and `ஸ்ரீ` encodes as ஸ்+ரீ, except for the C6 `sri` rule. C3 still reports each conjunct as one unit.
@@ -145,7 +145,7 @@ Classification of each scalar:
 | Punct | General category `P*` or `S*`, plus U+0BF3–U+0BFA |
 | Other | Everything else, including U+0BD0 ௐ |
 
-A token is a maximal run of a single script among Tamil, Latin, Digit, TamilDigit and Other. Space and Punct only separate tokens.
+A token is a maximal run of a single script among Tamil, Latin, Digit, TamilDigit and Other. Space and Punct only separate tokens. A token's `start`/`end` are `to_original_range` (C2) of its normalized byte range, so the spans of neighbouring tokens may overlap when they share provenance.
 
 **Span units:**
 
@@ -922,7 +922,7 @@ All fixture files are UTF-8 JSONL, one case per line. Every case has `id`, `rule
 | Path | Fields beyond id, rule and source |
 |---|---|
 | `fixtures/unicode/normalize.jsonl` | `input`, `normalized`, `ranges`: `[{normalized: [a, b], original: [c, d]}]`, both in bytes |
-| `fixtures/unicode/letters.jsonl` | `input` (normalized), `letters`, `diagnostics`: `[{kind: "stray_mark", byte_offset}]` |
+| `fixtures/unicode/letters.jsonl` | `input` (normalized), `letters`, `diagnostics`: `[{kind: "stray_mark", byte_offset}]`. `letters` is the ordered array of the texts of the C3 `Letter` units; `Other` units, stray marks included, are left out. |
 | `fixtures/unicode/tokens.jsonl` | `input`, `tokens`: native Token JSON, `[{text, script, span: {start, end, unit: "byte"}}]` |
 | `fixtures/keys/v1.jsonl` | `line`, `normalized`, `compact_ascii`, `roman_key`, `roman_skeleton` |
 | `fixtures/queries/v1.jsonl` | `query`, `stats` (native TermStats JSON), then either `expect` (a partial native `QueryPlan`: arrays match **exactly in order**, and objects match as a subset) or `expect_error` (a PascalCase variant name) |

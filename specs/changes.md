@@ -174,6 +174,18 @@ Append one section per change request, using the format in `orchestration.md` §
 - **Advisor verdict.** Deferred to gate G3 under the owner's review rule below.
 - **Applied.** 12 December 2026, to the specs.
 
+## CR-9 · T1.4 fixture-review clarifications
+
+- **Motivation.** The T1.4 fixture author asked four questions; the advisor (GPT 6.3 Astra) answered them in its APPROVE review of the fixture set. No golden value or interface changes.
+- **Contract diff.**
+  - C2 step 6: only the listed scalars are replaced, and only U+0020 is collapsed and trimmed (U+2028 and other `White_Space` scalars are kept).
+  - C3 rule 5: "with no consonant before it" becomes "left unconsumed by rules 1–4", with the `கெளௗ` example (U+0BD7 does not block the bare-ள fold).
+  - C4: token spans are `to_original_range` of the normalized token range and may overlap.
+  - C17: `letters` lists the texts of `Letter` units only; `Other` units, stray marks included, are left out.
+- **Affected tasks.** T1.2, T1.3, T1.5 (consume the clarified wording).
+- **Advisor verdict.** The rulings are the advisor's own; the wording is checked at gate G1.
+- **Applied.** 13 December 2026, to the specs.
+
 ## Owner directive · Review budget (12 December 2026)
 
 The project owner asked for fewer reviews. Until the owner says otherwise, this overrides `orchestration.md` §3 rule 4 and §6–§9 where they differ:

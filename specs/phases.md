@@ -74,12 +74,12 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | A1 | Spec freeze gate | — | Advisor | S0 | ✅ | changes.md, round 7 |
 | T0.1 | Repository scaffold, CI, Docker | O | Orchestrator | A1 | ✅ | main session |
 | T0.2 | Schema migrations, roles, locale gate | B | Opus 5.5 | T0.1 | ✅ | W1, review APPROVE |
-| T0.3 | Edition importer and sample edition | B | Opus 5.5 | T0.2 | 🟦 | Re-dispatched to GPT 6.3 Astra (owner, Opus limit); branch task/T0.3-importer-v2 |
+| T0.3 | Edition importer and sample edition | B | Opus 5.5 | T0.2 | 🟨 | GPT 6.3 Astra (owner, Opus limit); in review |
 | T0.4 | Evaluation harness and statistics | C | Opus 5.5 | T0.1 | ✅ | W1, review fixes by orchestrator |
 | T0.5 | Comparison Runs A–C | C | Opus 5.5 | T0.3, T0.4, H0 | ⬜ | |
 | H0 | Licence, 20 songs, 50 pilot labels | — | Project owner | — | ⬜ | |
 | H1 | Neon project, owner sign-off for billable operations, credentials | — | Project owner | — | ⬜ | |
-| T1.1 | Search normalization and offset map | A | Opus 5.5 | T0.1 | 🟨 | W1; perf fix by GPT 6.3 Astra (owner, Opus limit) on task/T1.1-perf |
+| T1.1 | Search normalization and offset map | A | Opus 5.5 | T0.1 | ✅ | W1; perf fix by GPT 6.3 Astra (owner, Opus limit), checked by orchestrator |
 | T1.2 | Tamil letters state machine | A | Opus 5.5 | T1.1 | ⬜ | |
 | T1.3 | Tokens and span conversion | A | Opus 5.5 | T1.2 | ⬜ | |
 | T1.4 | Independent Unicode fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W1, advisor APPROVE; CR-9 |
@@ -87,7 +87,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T2.1 | WASM binding: analysis exports | D | Opus 5.5 | T1.3 | ⬜ | |
 | T2.2 | Native/WASM parity harness (Unicode functions) | D | Opus 5.5 | T2.1, T1.5 | ⬜ | |
 | T2.3 | Next.js Node route smoke test | D | Opus 5.5 | T2.1 | ⬜ | |
-| T3.0 | Independent key and query fixtures | T | Gemini 4 Neon | T0.1 | ⬜ | |
+| T3.0 | Independent key and query fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W2, advisor APPROVE (162 cases, 0 mismatches) |
 | T3.1 | `compact_ascii` (with index) | A | Opus 5.5 | T1.3 | ⬜ | |
 | T3.2 | `roman_key` (with provenance) | A | Opus 5.5 | T1.3 | ⬜ | |
 | T3.3 | `roman_skeleton` (with provenance) | A | Opus 5.5 | T0.1 | ✅ | W2 (early), review APPROVE; CR-8 |

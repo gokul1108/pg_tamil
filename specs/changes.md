@@ -182,7 +182,8 @@ Append one section per change request, using the format in `orchestration.md` §
   - C3 rule 5: "with no consonant before it" becomes "left unconsumed by rules 1–4", with the `கெளௗ` example (U+0BD7 does not block the bare-ள fold).
   - C4: token spans are `to_original_range` of the normalized token range and may overlap.
   - C17: `letters` lists the texts of `Letter` units only; `Other` units, stray marks included, are left out.
-- **Affected tasks.** T1.2, T1.3, T1.5 (consume the clarified wording).
+  - C6 (added from the T3.0 fixture review, same advisor): context examines immediately adjacent expanded units, stray-mark `Other` units included; an initial `ஸ்ரீ` must begin at the token's first scalar. Fixtures `key-101` and `key-102` already encode this.
+- **Affected tasks.** T1.2, T1.3, T1.5, T3.2 (consume the clarified wording).
 - **Advisor verdict.** The rulings are the advisor's own; the wording is checked at gate G1.
 - **Applied.** 13 December 2026, to the specs.
 

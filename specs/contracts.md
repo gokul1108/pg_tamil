@@ -224,11 +224,11 @@ Rules:
 
 - Process **every** maximal C4 Tamil and Latin token independently. C8's searchability filter does not apply here. Emit the transliteration of each Tamil token and the lowercased text of each Latin token, joined by one ASCII space. Discard all other scripts. A token whose output is empty, such as a Tamil token made only of stray marks, is omitted and adds no space. For example, `roman_key("é test") == "é test"` (its skeleton is `test`).
 - Within a Tamil token, expand conjuncts into component units for context matching.
-- Consume an initial `ஸ்ரீ` as `sri`, and restart the context after it.
+- Consume an initial `ஸ்ரீ` as `sri`, and restart the context after it. Initial means it begins at the first scalar of the Tamil token; a stray mark before it makes it non-initial.
 - For each consonant, evaluate the context rows below from top to bottom. The first matching row wins. If no row matches, use the base value.
 - "Preceded by a vowel" means the previous unit is an independent vowel, a consonant with the inherent vowel, or a consonant with a vowel sign.
 - A "geminate" is the same consonant written as pulli + consonant.
-- Context never crosses a token boundary.
+- Context never crosses a token boundary. It examines the immediately adjacent expanded units, `Other` units (stray marks) included, so a stray mark between two letters blocks the rows that need a letter there.
 
 Base values:
 

@@ -48,6 +48,15 @@ are preserved. Both commands report errors on stderr and exit nonzero on failure
 
 ## Review and evaluation
 
+State transitions (C17, CR-10; applied during Q.5):
+
+- 0 or 1 votes: `proposed`.
+- `accept` + `accept`: `approved`.
+- `reject` + `reject`: `rejected`.
+- `accept` + `reject`: `disputed`. Adjudication moves a disputed label to
+  `approved` or `rejected` and never changes its `votes`, so κ always uses the
+  original paired verdicts.
+
 Working files may contain proposed, approved, disputed or rejected labels.
 Each label allows at most two votes from distinct reviewers other than its
 annotator. Each verdict accepts or rejects the entire proposal. Adjudication
@@ -94,7 +103,8 @@ validation, and working files may hold any review state.
 - **Undefined κ.** `kappa` is `null` and `undefined_reason` explains why when
   κ = (pₒ − pₑ) / (1 − pₑ) has a zero denominator: no label in the category
   has two votes, or every verdict is the same (`accept` or `reject`), so chance
-  agreement pₑ is 1. Complete disagreement is defined and gives κ = −1.
+  agreement pₑ is 1. Complete disagreement is always defined, with κ in [−1, 0];
+  balanced complete disagreement gives κ = −1.
 
 κ is computed as (n·agree − Σ rowᵢ·colᵢ) / (n² − Σ rowᵢ·colᵢ) in integers,
 so only the final division rounds. The shared contract rules allow evaluation

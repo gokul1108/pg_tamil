@@ -148,6 +148,7 @@ test('cohensKappa handles complete disagreement and empty tables', () => {
   expect(cohensKappa([[0, 3], [3, 0]])).toEqual({ kappa: -1, undefined_reason: null });
   expect(cohensKappa([[0, 4], [0, 0]])).toEqual({ kappa: 0, undefined_reason: null });
   expect(cohensKappa([[0, 0], [0, 0]]).kappa).toBeNull();
+  expect(cohensKappa([[3, 0], [0, 2]])).toEqual({ kappa: 1, undefined_reason: null });
 });
 
 test('reviewer pairs that differ within a category get one kappa each and no category kappa', async () => {

@@ -39,7 +39,9 @@ export function mcnemarExact(b: number, c: number): number {
     logs.push(logP);
     logP += Math.log((n - i) / (i + 1));
   }
-  const max = Math.max(...logs);
+  // The terms grow monotonically for k <= n/2, so the last one is the largest;
+  // avoids spreading a large array into Math.max.
+  const max = logs[logs.length - 1]!;
   const tail = Math.exp(max) * logs.reduce((s, l) => s + Math.exp(l - max), 0);
   return Math.min(1, 2 * tail);
 }

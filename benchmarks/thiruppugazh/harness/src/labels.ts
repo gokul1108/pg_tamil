@@ -5,7 +5,7 @@
  * test split can only be read once a final run has been authorized in
  * `specs/changes.md`.
  */
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -117,7 +117,12 @@ export async function loadLabels(path: string, opts: LoadLabelsOptions = {}): Pr
   const changesPath = opts.changesPath ?? DEFAULT_CHANGES_PATH;
 
   // Check the name before reading, so unauthorized runs never read held-out text.
-  const heldOutName = basename(path) === basename(labelsPath('test'));
+  // Compare case-insensitively and through symlinks, so `TEST.jsonl` or a link to
+  // `test.jsonl` cannot bypass the guard. A missing file falls through to readFile.
+  const heldOut = basename(labelsPath('test')).toLowerCase();
+  const isHeldOut = (p: string) => basename(p).toLowerCase() === heldOut;
+  const resolved = await realpath(path).catch(() => path);
+  const heldOutName = isHeldOut(path) || isHeldOut(resolved);
   if (heldOutName) await assertFinalRunAuthorized(path, env, changesPath);
 
   const text = await readFile(path, 'utf8');

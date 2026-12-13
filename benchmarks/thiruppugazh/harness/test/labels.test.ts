@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
@@ -129,6 +129,18 @@ describe('held-out guard', () => {
   test('refuses a file named test.jsonl even if its labels say dev', async () => {
     const path = await file('test.jsonl', [label()]);
     await expect(loadLabels(path, { env: {}, changesPath: noAuthChanges })).rejects.toThrow(/held-out/);
+  });
+
+  test('refuses a case variant of test.jsonl', async () => {
+    const path = await file('TEST.jsonl', [label()]);
+    await expect(loadLabels(path, { env: {}, changesPath: noAuthChanges })).rejects.toThrow(/held-out/);
+  });
+
+  test('refuses a symlink that points at test.jsonl', async () => {
+    const target = await file('test.jsonl', [label()]);
+    const link = join(dir, 'innocent.jsonl');
+    await symlink(target, link);
+    await expect(loadLabels(link, { env: {}, changesPath: noAuthChanges })).rejects.toThrow(/held-out/);
   });
 
   test('refuses when the recorded id differs from the env value', async () => {

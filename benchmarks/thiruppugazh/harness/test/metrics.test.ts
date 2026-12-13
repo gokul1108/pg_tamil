@@ -54,6 +54,26 @@ describe('line metrics', () => {
     expect(mrr(run)).toBe(0);
   });
 
+  test('no_confident_match is a miss even when its lines and songs hold the answer', () => {
+    const hit = { song_number: '9', line_no: 1 };
+    const result: SystemResult = {
+      status: 'no_confident_match',
+      candidates: [hit],
+      lines: [{ ...hit, score: 1000 }],
+      songs: [{ song_number: '9', supporting_lines: [1], score: 1000 }],
+    };
+    const line = mkLabel({ id: 'a', accept: [acceptOf('9', 1)] });
+    const amb = mkLabel({ id: 'b', category: 'ambiguous', accept: [acceptOf('9', 1)] });
+    const run = mkRun([
+      [line, result],
+      [amb, result],
+    ]);
+    expect(hitAt(run, 5)).toBe(0);
+    expect(mrr(run)).toBe(0);
+    expect(songHitAt(run, 5)).toBe(0);
+    expect(ambiguousRecallAt5(run)).toBe(0);
+  });
+
   test('a run with no positive labels has NaN line metrics', () => {
     const run = mkRun([[mkLabel({ id: 'n', category: 'negative' }), abstain()]]);
     expect(hitAt(run, 1)).toBeNaN();

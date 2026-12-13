@@ -194,7 +194,11 @@ Append one section per change request, using the format in `orchestration.md` §
 - **Motivation.** The T0.4 harness found that C17 fixes no element shape for `confusable` and no value set for `review.state` or `verdict`. Q.2 (CSV import and validation) needs both.
 - **Contract diff (C17).** `confusable` is an array of `{song_number, line_no}`: no accepted line, no duplicates, and metrics ignore it. `review.state` is one of `proposed`, `approved`, `disputed` or `rejected`. `verdict` is `accept` or `reject`. Each reviewer votes once and is never the annotator. Q.3 owns state transitions.
 - **Affected tasks.** Q.2 (validates it), Q.3 (transitions), T0.4 (its zod schema may be tightened to match; follow-up for the orchestrator).
-- **Advisor verdict.** Pending; GPT 6.3 Astra reviews it alongside Q.2. The C17 example label is unchanged and stays valid.
+- **Advisor verdict.** GPT 6.3 Astra: REJECT as first written. The shapes are sound, but two invariants were missing. Both were applied as the advisor worded them, with one orchestrator addition (`votes` holds at most two entries; adjudication changes `state` only):
+  1. Verdicts judge the whole label. A completed double review has exactly two independent verdicts. κ is computed from the original paired verdicts per category, before adjudication or approval filtering.
+  2. Evaluation eligibility: only `approved` labels with a completed double review may appear in dev.jsonl or test.jsonl or count toward minima. Q.4 enforces this.
+- **Watch items.** For Q.3: use a consistent reviewer pair per category, and define what happens when κ is undefined. For the orchestrator: tighten the harness zod schema to CR-10, keeping working-file validation separate from eligibility. For the report: compare the best accepted rank with the best confusable rank, and do not count empty `confusable` as success.
+- The C17 example label is unchanged and stays valid.
 - **Applied.** 13 December 2026, to the specs.
 
 ## Owner directive · Review budget (12 December 2026)

@@ -3,12 +3,14 @@
 //! No public function in this crate panics on any `&str` input (C12).
 
 mod error;
+mod letters;
 mod normalize;
 mod offset_map;
 mod script;
 mod version;
 
 pub use error::AnalysisError;
+pub use letters::{Diagnostic, Unit, UnitKind, letters, tamil_letters, tamil_letters_only};
 pub use normalize::{Normalized, UNICODE_VERSION, normalize};
 pub use offset_map::OffsetMap;
 pub use script::Script;

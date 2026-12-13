@@ -1,0 +1,48 @@
+{
+  "code": "pilot-edition",
+  "revision": "2026-12-01",
+  "source_url": "https://example.invalid/pilot-edition",
+  "licence_terms": "test fixture; synthetic lines marked",
+  "songs": [
+    {
+      "song_number": "6",
+      "title": "முத்தைத்தரு",
+      "temple": null,
+      "work_id": "thiruppugazh-6",
+      "source_ref": "pilot-edition:6",
+      "file": "songs/0006.json"
+    },
+    {
+      "song_number": "S2",
+      "title": "பள்ளி",
+      "temple": null,
+      "work_id": "thiruppugazh-S2",
+      "source_ref": "pilot-edition:S2",
+      "file": "songs/S2.json"
+    },
+    {
+      "song_number": "S3",
+      "title": "பல்லி",
+      "temple": null,
+      "work_id": "thiruppugazh-S3",
+      "source_ref": "pilot-edition:S3",
+      "file": "songs/S3.json"
+    },
+    {
+      "song_number": "S4",
+      "title": "திருப்புகழ்",
+      "temple": null,
+      "work_id": "thiruppugazh-S4",
+      "source_ref": "pilot-edition:S4",
+      "file": "songs/S4.json"
+    },
+    {
+      "song_number": "S5",
+      "title": "பெருமாளே",
+      "temple": null,
+      "work_id": "thiruppugazh-S5",
+      "source_ref": "pilot-edition:S5",
+      "file": "songs/S5.json"
+    }
+  ]
+}

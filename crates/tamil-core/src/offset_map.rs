@@ -32,6 +32,12 @@ impl OffsetMap {
         let mut text = String::new();
         let mut entries = Vec::new();
         for (c, start, end) in scalars {
+            debug_assert!(
+                entries
+                    .last()
+                    .is_none_or(|e: &Entry| e.start <= start && e.end <= end),
+                "provenance must be non-decreasing"
+            );
             entries.push(Entry {
                 out: text.len(),
                 start,
@@ -91,8 +97,14 @@ impl OffsetMap {
             let x = self.to_original(r.start);
             return x..x;
         };
-        let start = slice.iter().map(|e| e.start).min().unwrap_or(0);
-        let end = slice.iter().map(|e| e.end).max().unwrap_or(start);
-        start..end
+        // Provenance starts and ends are non-decreasing (see `from_scalars`),
+        // so the first entry has the minimum start and the last the maximum end.
+        match (slice.first(), slice.last()) {
+            (Some(f), Some(l)) => f.start..l.end,
+            _ => {
+                let x = self.to_original(r.start);
+                x..x
+            }
+        }
     }
 }

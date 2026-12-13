@@ -65,7 +65,7 @@ fn consume(chars: &mut CharIndices<'_>, suffix: &str) -> bool {
     true
 }
 
-fn units(text: &str) -> impl Iterator<Item = Unit> {
+pub(crate) fn units(text: &str) -> impl Iterator<Item = Unit> {
     let mut chars = text.char_indices();
     core::iter::from_fn(move || {
         let (start, c) = chars.next()?;

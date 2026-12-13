@@ -7,6 +7,8 @@ mod letters;
 mod normalize;
 mod offset_map;
 mod script;
+pub mod span;
+mod tokenize;
 mod version;
 
 pub use error::AnalysisError;
@@ -14,4 +16,5 @@ pub use letters::{Diagnostic, Unit, UnitKind, letters, tamil_letters, tamil_lett
 pub use normalize::{Normalized, UNICODE_VERSION, normalize};
 pub use offset_map::OffsetMap;
 pub use script::Script;
+pub use tokenize::{Token, tokenize, tokenize_normalized};
 pub use version::RulesVersion;

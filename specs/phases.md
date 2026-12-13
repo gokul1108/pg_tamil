@@ -81,7 +81,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | H1 | Neon project, owner sign-off for billable operations, credentials | — | Project owner | — | ⬜ | |
 | T1.1 | Search normalization and offset map | A | Opus 5.5 | T0.1 | ✅ | W1; perf fix by GPT 6.3 Astra (owner, Opus limit), checked by orchestrator |
 | T1.2 | Tamil letters state machine | A | Opus 5.5 | T1.1 | ✅ | GPT 6.3 Astra (owner), review APPROVE |
-| T1.3 | Tokens and span conversion | A | Opus 5.5 | T1.2 | 🟦 | W3 |
+| T1.3 | Tokens and span conversion | A | Opus 5.5 | T1.2 | 🟨 | W3, in review |
 | T1.4 | Independent Unicode fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W1, advisor APPROVE; CR-9 |
 | T1.5 | Fixture runner, property tests, fuzz | A | Opus 5.5 | T1.3, T1.4 | ⬜ | |
 | T2.1 | WASM binding: analysis exports | D | Opus 5.5 | T1.3 | ⬜ | |
@@ -99,7 +99,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T4.1a | Rules registration, song write, term statistics | B | Opus 5.5 | T3.7, T0.3 | ⬜ | |
 | T4.1b | Line edits with revision guard | B | Opus 5.5 | T4.1a | ⬜ | |
 | T4.1c | Revision-safe backfill | B | Opus 5.5 | T4.1a, T4.1b | ⬜ | |
-| T4.2a | Candidate SQL files and plan tests | B | Opus 5.5 | T0.2, T0.3 | 🟦 | W3, GPT 6.3 Astra (owner) |
+| T4.2a | Candidate SQL files and plan tests | B | Opus 5.5 | T0.2, T0.3 | ✅ | GPT 6.3 Astra (owner), review APPROVE |
 | T4.2b | Candidate executor | B | Opus 5.5 | T4.2a, T4.1a, T3.7 | ⬜ | |
 | T4.3 | Ranking, highlighting, ranking parity | A | Opus 5.5 | T3.6, T3.7, T4.0 | ⬜ | |
 | T4.4a | Search service composition | D | Opus 5.5 | T4.2b, T4.3, T4.1c | ⬜ | |
@@ -111,7 +111,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T5.3 | Neon walkthrough and latency regimes | B | Opus 5.5 | T4.4b, H1 | ⬜ | |
 | T5.4 | Benchmark report generator | C | Opus 5.5 | T4.5 | ⬜ | |
 | Q.1 | Recruit readers, collect spellings | — | Project owner | H0 | ⬜ | |
-| Q.2 | Label tooling: validation and CSV import | C | Opus 5.5 | T0.4, T0.3 | 🟦 | W3, GPT 6.3 Astra (owner) |
+| Q.2 | Label tooling: validation and CSV import | C | Opus 5.5 | T0.4, T0.3 | ✅ | GPT 6.3 Astra (owner), review fixes by orchestrator |
 | Q.3 | Label tooling: double review and κ | C | Opus 5.5 | Q.2 | ⬜ | |
 | Q.4 | Label tooling: song-family split and freeze check | C | Opus 5.5 | Q.3 | ⬜ | |
 | Q.5 | Label data: import and double review | — | Project owner + orchestrator | Q.1, Q.3, T0.3 | ⬜ | |

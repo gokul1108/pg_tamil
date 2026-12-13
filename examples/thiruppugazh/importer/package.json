@@ -7,8 +7,14 @@
   "scripts": {
     "test": "vitest run --passWithNoTests"
   },
+  "dependencies": {
+    "@pg-tamil/sql": "workspace:0.1.0",
+    "pg": "8.23.1",
+    "zod": "catalog:"
+  },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@types/pg": "8.23.1",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

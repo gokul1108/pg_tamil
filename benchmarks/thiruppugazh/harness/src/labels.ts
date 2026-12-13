@@ -129,6 +129,12 @@ export type LoadLabelsOptions = {
   env?: Record<string, string | undefined>;
   /** Where final-run authorizations are recorded. Defaults to `specs/changes.md`. */
   changesPath?: string;
+  /**
+   * Refuse labels that are not evaluation-eligible (C17, CR-10). Defaults to
+   * `true`, since the harness scores evaluation splits. Label tools pass `false`
+   * to validate working files, which may hold any review state.
+   */
+  requireEligible?: boolean;
 };
 
 /** The path of a split's label file. CLIs build label paths only through this. */
@@ -176,7 +182,7 @@ export async function loadLabels(path: string, opts: LoadLabelsOptions = {}): Pr
       throw new Error(`${where}: invalid label: ${issues}`);
     }
     if (seen.has(parsed.data.id)) throw new Error(`${where}: duplicate label id ${parsed.data.id}`);
-    if (!isEvaluationEligible(parsed.data)) {
+    if (opts.requireEligible !== false && !isEvaluationEligible(parsed.data)) {
       throw new Error(`${where}: label ${parsed.data.id} is not evaluation-eligible (needs state approved and two votes)`);
     }
     seen.add(parsed.data.id);

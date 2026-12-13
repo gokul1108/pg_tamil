@@ -12,7 +12,9 @@
     "test": "pnpm -r test",
     "db:up": "docker compose -f docker/compose.yml up -d --wait",
     "db:down": "docker compose -f docker/compose.yml down -v",
-    "locale-gate": "node scripts/locale-gate.ts"
+    "locale-gate": "node scripts/locale-gate.ts",
+    "labels:from-csv": "node benchmarks/thiruppugazh/labels/tools/src/fromCsv.ts",
+    "labels:validate": "node benchmarks/thiruppugazh/labels/tools/src/validate.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -82,29 +82,73 @@ fn segments(s: &[Scalar]) -> Vec<(usize, usize)> {
     out
 }
 
+// Verified against every scalar in the pinned tables below.
+const MAX_CANONICAL_DECOMPOSITION: usize = 4;
+
+/// Keep a bounded representative of NFC(G) for future boundary comparisons.
+/// By canonical equivalence we can normalize NFC(G) + B. Only the last starter
+/// and its following marks (or all marks if there is no starter) can interact.
+///
+/// Within each class, canonical ordering is stable. Of the first four marks,
+/// at most three can compose into a starter, even after later reordering.
+/// Thus at least one remains to block every omitted mark of that class. The
+/// omitted marks stay after that blocker, before any new marks of their class,
+/// on both sides of the C2 comparison. They cannot hide an order inversion.
+fn retain_nfc_tail(nfc: &mut Vec<char>) -> bool {
+    let len = nfc.len();
+    if len <= MAX_CANONICAL_DECOMPOSITION {
+        return false;
+    }
+    if let Some(last) = nfc.iter().rposition(|&c| canonical_combining_class(c) == 0) {
+        nfc.drain(..last);
+    }
+    let mut prev_class = 0;
+    let mut count = 0;
+    nfc.retain(|&c| {
+        let class = canonical_combining_class(c);
+        if class != prev_class {
+            prev_class = class;
+            count = 0;
+        }
+        count += 1;
+        count <= MAX_CANONICAL_DECOMPOSITION
+    });
+    nfc.len() < len
+}
+
 fn nfc_by_group(s: &[Scalar]) -> Vec<Scalar> {
     let chars: Vec<char> = s.iter().map(|x| x.c).collect();
     let mut out = Vec::with_capacity(s.len());
     let mut segs = segments(s).into_iter();
-    let Some((mut g_start, mut g_end)) = segs.next() else {
+    let Some((mut g_start, first_end)) = segs.next() else {
         return out;
     };
-    let mut g_nfc = nfc(&chars[g_start..g_end]);
-    for (b_start, b_end) in segs {
-        let b_nfc = nfc(&chars[b_start..b_end]);
-        let joined = nfc(&chars[g_start..b_end]);
-        let separate = g_nfc.len() + b_nfc.len() == joined.len()
-            && g_nfc.iter().chain(b_nfc.iter()).eq(joined.iter());
-        if separate {
-            emit_group(&s[g_start..g_end], &g_nfc, &mut out);
-            g_start = b_start;
-            g_nfc = b_nfc;
-        } else {
-            g_nfc = joined;
+    // Each boundary normalizes at most a bounded tail plus one new segment.
+    // Rebuild a shortened group only once, at emission. These ranges are
+    // disjoint, so even with canonical sorting the total is O(n log n).
+    let mut emit = |start: usize, end: usize, mut tail: Vec<char>, shortened: bool| {
+        if shortened {
+            tail = nfc(&chars[start..end]);
         }
-        g_end = b_end;
+        emit_group(&s[start..end], &tail, &mut out);
+    };
+    let mut tail = nfc(&chars[g_start..first_end]);
+    let mut shortened = false;
+    for (b_start, b_end) in segs {
+        shortened |= retain_nfc_tail(&mut tail);
+        let b_nfc = nfc(&chars[b_start..b_end]);
+        let separate = tail.iter().chain(&b_nfc).copied();
+        let joined: Vec<char> = separate.clone().nfc().collect();
+        if separate.eq(joined.iter().copied()) {
+            emit(g_start, b_start, tail, shortened);
+            g_start = b_start;
+            tail = b_nfc;
+            shortened = false;
+        } else {
+            tail = joined;
+        }
     }
-    emit_group(&s[g_start..g_end], &g_nfc, &mut out);
+    emit(g_start, s.len(), tail, shortened);
     out
 }
 
@@ -353,7 +397,87 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn canonical_decomposition_bound_holds_for_pinned_tables() {
+        for c in char::MIN..=char::MAX {
+            let mut len = 0;
+            unicode_normalization::char::decompose_canonical(c, |_| len += 1);
+            assert!(len <= MAX_CANONICAL_DECOMPOSITION, "{c:?}");
+        }
+    }
+
+    // Original C2 implementation, including the full growing-prefix comparison.
+    fn reference_nfc_by_group(s: &[Scalar]) -> Vec<Scalar> {
+        let chars: Vec<char> = s.iter().map(|x| x.c).collect();
+        let mut out = Vec::with_capacity(s.len());
+        let mut segs = segments(s).into_iter();
+        let Some((mut g_start, mut g_end)) = segs.next() else {
+            return out;
+        };
+        let mut g_nfc = nfc(&chars[g_start..g_end]);
+        for (b_start, b_end) in segs {
+            let b_nfc = nfc(&chars[b_start..b_end]);
+            let joined = nfc(&chars[g_start..b_end]);
+            let separate = g_nfc.len() + b_nfc.len() == joined.len()
+                && g_nfc.iter().chain(b_nfc.iter()).eq(joined.iter());
+            if separate {
+                emit_group(&s[g_start..g_end], &g_nfc, &mut out);
+                g_start = b_start;
+                g_nfc = b_nfc;
+            } else {
+                g_nfc = joined;
+            }
+            g_end = b_end;
+        }
+        emit_group(&s[g_start..g_end], &g_nfc, &mut out);
+        out
+    }
+
+    #[test]
+    fn shortened_tails_match_reference_at_later_boundaries() {
+        for run in [
+            "\u{0F73}",
+            "\u{0F75}",
+            "\u{0F81}",
+            "\u{0F73}\u{0F75}\u{0F81}",
+        ] {
+            // Exercise both leading marks and a starter with blocked marks,
+            // then an ordinary starter boundary and a composing jamo pair.
+            for prefix in ["", "Å\u{0315}", "A\u{0305}\u{0301}\u{0301}\u{0301}\u{0301}"] {
+                let s = format!("{prefix}{}\u{0323}\u{1100}\u{1161}", run.repeat(32));
+                let input = scalars(&s);
+                assert_eq!(nfc_by_group(&input), reference_nfc_by_group(&input));
+            }
+        }
+    }
+
+    fn boundary_string() -> impl Strategy<Value = String> {
+        let ch = prop_oneof![
+            2 => any::<char>(),
+            3 => proptest::char::range('\u{0300}', '\u{036F}'),
+            2 => proptest::char::range('\u{0F71}', '\u{0F84}'),
+            5 => proptest::sample::select(vec!['\u{0F73}', '\u{0F75}', '\u{0F81}']),
+            2 => proptest::char::range('\u{1100}', '\u{11C2}'),
+            2 => proptest::char::range('\u{0BBE}', '\u{0BCD}'),
+            1 => Just('\u{0BD7}'),
+            2 => proptest::sample::select(vec![
+                '\u{200B}', '\u{200C}', '\u{200D}', '\u{00AD}', '\u{FEFF}', '\u{2060}',
+            ]),
+            2 => proptest::sample::select(vec!['A', 'Å', 'ậ', '\u{0301}', '\u{0323}']),
+        ];
+        proptest::collection::vec(ch, 0..=64).prop_map(|v| v.into_iter().collect())
+    }
+
     proptest! {
+        #[test]
+        fn group_nfc_matches_reference_with_provenance(s in boundary_string()) {
+            let input = scalars(&s);
+            let mut first = nfc_by_group(&input);
+            prop_assert_eq!(&first, &reference_nfc_by_group(&input));
+            first.retain(|x| !is_invisible(x.c));
+            prop_assert_eq!(nfc_by_group(&first), reference_nfc_by_group(&first));
+        }
+
         /// The concatenation of NFC(G) over groups is NFC of the whole string.
         #[test]
         fn group_nfc_equals_whole_nfc(s in "[\u{0B80}-\u{0BFF}a-z\u{0300}-\u{0316}\u{1100}-\u{1112}\u{1161}-\u{1175}\u{11A8}-\u{11C2}\u{200D} ]{0,48}") {

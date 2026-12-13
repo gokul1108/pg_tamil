@@ -2,6 +2,7 @@
 
 use proptest::prelude::*;
 use tamil_core::{RulesVersion, normalize};
+use unicode_normalization::UnicodeNormalization;
 
 const V1: RulesVersion = RulesVersion::V1;
 
@@ -93,6 +94,21 @@ fn reordered_marks_share_provenance() {
 }
 
 // ---- Additional C2 cases ----
+
+#[test]
+fn long_tibetan_run_is_one_group() {
+    let input = "\u{0F73}".repeat(20_000);
+    let start = std::time::Instant::now();
+    let n = normalize(&input, V1);
+    let elapsed = start.elapsed();
+    assert!(elapsed < std::time::Duration::from_secs(2), "{elapsed:?}");
+    assert_eq!(n.text, input.nfc().collect::<String>());
+    assert_eq!(n.map.to_original_range(0..3), 0..input.len());
+    assert_eq!(
+        n.map.to_original_range(n.text.len() - 3..n.text.len()),
+        0..input.len()
+    );
+}
 
 #[test]
 fn unicode_version_matches_pinned_tables() {

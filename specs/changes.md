@@ -189,6 +189,14 @@ Append one section per change request, using the format in `orchestration.md` §
 - **Advisor verdict.** The rulings are the advisor's own; the wording is checked at gate G1.
 - **Applied.** 13 December 2026, to the specs.
 
+## CR-10 · C17 label `confusable` and `review` shapes
+
+- **Motivation.** The T0.4 harness found that C17 fixes no element shape for `confusable` and no value set for `review.state` or `verdict`. Q.2 (CSV import and validation) needs both.
+- **Contract diff (C17).** `confusable` is an array of `{song_number, line_no}`: no accepted line, no duplicates, and metrics ignore it. `review.state` is one of `proposed`, `approved`, `disputed` or `rejected`. `verdict` is `accept` or `reject`. Each reviewer votes once and is never the annotator. Q.3 owns state transitions.
+- **Affected tasks.** Q.2 (validates it), Q.3 (transitions), T0.4 (its zod schema may be tightened to match; follow-up for the orchestrator).
+- **Advisor verdict.** Pending; GPT 6.3 Astra reviews it alongside Q.2. The C17 example label is unchanged and stays valid.
+- **Applied.** 13 December 2026, to the specs.
+
 ## Owner directive · Review budget (12 December 2026)
 
 The project owner asked for fewer reviews. Until the owner says otherwise, this overrides `orchestration.md` §3 rule 4 and §6–§9 where they differ:

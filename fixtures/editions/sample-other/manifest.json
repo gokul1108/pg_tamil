@@ -1,0 +1,16 @@
+{
+  "code": "other-edition",
+  "revision": "2026-12-01",
+  "source_url": "https://example.invalid/other-edition",
+  "licence_terms": "test fixture; synthetic lines marked",
+  "songs": [
+    {
+      "song_number": "6",
+      "title": "முத்தைத்தரு",
+      "temple": null,
+      "work_id": "thiruppugazh-6",
+      "source_ref": "other-edition:6",
+      "file": "songs/0006.json"
+    }
+  ]
+}

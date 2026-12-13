@@ -1,0 +1,68 @@
+import type pg from 'pg';
+import { ImportError, parseManifest, type EditionManifest } from './manifest.ts';
+
+export { ImportError, parseManifest, type EditionManifest };
+
+export interface ImportReport {
+  editionId: number;
+  songs: number;
+  lines: number;
+  status: 'imported' | 'unchanged';
+}
+
+async function existingEdition(client: pg.PoolClient, manifest: EditionManifest): Promise<ImportReport> {
+  const { rows } = await client.query<{ id: string; manifest_sha256: string; songs: number; lines: number }>(
+    `SELECT e.id, e.manifest_sha256, count(DISTINCT s.id)::int AS songs, count(l.id)::int AS lines
+     FROM editions e
+     LEFT JOIN songs s ON s.edition_id = e.id
+     LEFT JOIN song_lines l ON l.song_id = s.id
+     WHERE e.code = $1 AND e.revision = $2 GROUP BY e.id`,
+    [manifest.code, manifest.revision],
+  );
+  const edition = rows[0]!;
+  if (edition.manifest_sha256 !== manifest.manifest_sha256) {
+    throw new ImportError('EditionChecksumMismatch', `${manifest.code} revision ${manifest.revision}`);
+  }
+  return { editionId: Number(edition.id), songs: edition.songs, lines: edition.lines, status: 'unchanged' };
+}
+
+async function insertSongs(client: pg.PoolClient, editionId: string, manifest: EditionManifest): Promise<ImportReport> {
+  let lines = 0;
+  for (const song of manifest.songs) {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO songs (edition_id, song_number, work_id, title, temple, source_ref, raw_import_text)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [editionId, song.song_number, song.work_id, song.title, song.temple, song.source_ref, song.raw_text],
+    );
+    await client.query(
+      `INSERT INTO song_lines (song_id, line_no, stanza_no, line_kind, original_text)
+       SELECT $1, line_no, stanza_no, kind, text
+       FROM jsonb_to_recordset($2::jsonb) AS l(line_no int, stanza_no int, kind text, text text)`,
+      [rows[0]!.id, JSON.stringify(song.lines)],
+    );
+    lines += song.lines.length;
+  }
+  return { editionId: Number(editionId), songs: manifest.songs.length, lines, status: 'imported' };
+}
+
+/** Write source rows only. The caller supplies a checked-out client outside a transaction. */
+export async function importEdition(client: pg.PoolClient, dir: string): Promise<ImportReport> {
+  const manifest = await parseManifest(dir);
+  await client.query('BEGIN');
+  try {
+    // Let the unique constraint serialize concurrent imports without UPDATE privileges on editions.
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO editions (code, revision, source_url, licence_terms, manifest_sha256)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (code, revision) DO NOTHING RETURNING id`,
+      [manifest.code, manifest.revision, manifest.source_url, manifest.licence_terms, manifest.manifest_sha256],
+    );
+    const report = rows[0]
+      ? await insertSongs(client, rows[0].id, manifest)
+      : await existingEdition(client, manifest);
+    await client.query('COMMIT');
+    return report;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  }
+}

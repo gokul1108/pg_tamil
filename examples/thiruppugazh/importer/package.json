@@ -4,8 +4,13 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
+  "exports": {
+    "./source": "./src/import.ts"
+  },
   "scripts": {
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc -p .",
+    "import": "node src/cli.ts"
   },
   "dependencies": {
     "@pg-tamil/sql": "workspace:0.1.0",

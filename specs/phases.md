@@ -95,7 +95,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T3.4 | Query plan and bounded variants | A | Opus 5.5 | T3.5, T3.0 | ⬜ | |
 | T3.6 | Verified tiers and letter alignment | A | Opus 5.5 | T3.4 | ⬜ | |
 | T3.7 | WASM search exports and parity | D | Opus 5.5 | T3.6, T2.2 | ⬜ | |
-| T4.0 | Independent ranking fixtures | T | Gemini 4 Neon | T0.1 | ⬜ | |
+| T4.0 | Independent ranking fixtures | T | Gemini 4 Neon | T0.1 | 🟦 | W3 test author (early) |
 | T4.1a | Rules registration, song write, term statistics | B | Opus 5.5 | T3.7, T0.3 | ⬜ | |
 | T4.1b | Line edits with revision guard | B | Opus 5.5 | T4.1a | ⬜ | |
 | T4.1c | Revision-safe backfill | B | Opus 5.5 | T4.1a, T4.1b | ⬜ | |

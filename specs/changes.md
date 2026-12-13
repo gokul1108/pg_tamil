@@ -169,7 +169,7 @@ Append one section per change request, using the format in `orchestration.md` §
   - New: a rule that matches several characters and emits several gives **every** emitted character the union of all matched characters (as C2 step 4). Positional splits are not used.
   - Changed: a `None` unit contributes nothing to any range but never changes the output string; `roman_skeleton_indexed(roman, prov).0 == roman_skeleton(roman)` for every `prov`.
   - Changed: "every output character has a `Some` source" is now stated as holding for `prov` from `roman_key_indexed`. For any other `prov`, a character with no `Some` source gets the empty range at the previous range's end (0 for the first), and C10 ignores empty ranges in unions.
-- **Why the union.** It matches C7's digraph rule and C2 step 4. In C10 the ranges only feed a union over a matched interval that is then widened to whole C4 tokens, so the union reading can only widen a highlight within a token, never move it to another token.
+- **Why the union.** It matches C7's digraph rule and C2 step 4. In C10 the ranges only feed a union over a matched interval that is then widened to whole C4 tokens, so the union reading can only widen a highlight. Because C7 deletes joining spaces (step 1) before it collapses runs (step 5), a union may include units from two neighbouring C4 tokens, and each contributes its display span under C10 (fixture `rank-009`: `[34,77)`). It never moves a highlight to a token the match does not touch.
 - **Affected tasks.** T3.3 (implements it). T3.6 and T4.3 consume it unchanged.
 - **Advisor verdict.** Deferred to gate G3 under the owner's review rule below.
 - **Applied.** 12 December 2026, to the specs.
@@ -182,6 +182,8 @@ Append one section per change request, using the format in `orchestration.md` §
   - C3 rule 5: "with no consonant before it" becomes "left unconsumed by rules 1–4", with the `கெளௗ` example (U+0BD7 does not block the bare-ள fold).
   - C4: token spans are `to_original_range` of the normalized token range and may overlap.
   - C17: `letters` lists the texts of `Letter` units only; `Other` units, stray marks included, are left out.
+  - CR-8 rationale corrected (T4.0 fixture review, same advisor): a provenance union can span two neighbouring tokens.
+  - Watch item for T4.3: add a mirror of `rank-039` with the first two fragments' statistics swapped, so an implementation that takes only the first source weight fails.
   - C6 (added from the T3.0 fixture review, same advisor): context examines immediately adjacent expanded units, stray-mark `Other` units included; an initial `ஸ்ரீ` must begin at the token's first scalar. Fixtures `key-101` and `key-102` already encode this.
 - **Affected tasks.** T1.2, T1.3, T1.5, T3.2 (consume the clarified wording).
 - **Advisor verdict.** The rulings are the advisor's own; the wording is checked at gate G1.

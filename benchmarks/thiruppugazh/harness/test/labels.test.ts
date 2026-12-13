@@ -145,6 +145,12 @@ describe('CR-10 review and confusable shapes', () => {
     }
   });
 
+  test('requireEligible: false loads working labels in any review state', async () => {
+    const proposed = label({ review: { state: 'proposed', votes: [] } });
+    const labels = await loadLabels(await file('working.jsonl', [proposed]), { ...opts, requireEligible: false });
+    expect(labels[0]?.review.state).toBe('proposed');
+  });
+
   test('evaluation files hold only approved, double-reviewed labels', async () => {
     const proposed = label({ review: { state: 'proposed', votes: [] } });
     await expect(loadLabels(await file('dev.jsonl', [proposed]), opts)).rejects.toThrow(/evaluation-eligible/);

@@ -1,27 +1,12 @@
 import { realpath } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { labelsPath, loadLabels, SPLITS, type Label } from '@pg-tamil/harness/src/labels.ts';
 import { parseManifest, type EditionManifest } from '@pg-tamil/importer/source';
-import { z } from 'zod';
 
-const sample = fileURLToPath(new URL('../../../../../fixtures/editions/sample', import.meta.url));
-
-// The harness already validates the base C17 shape. CR-10 narrows these fields.
-const reviewFields = z.object({
-  confusable: z.array(z.strictObject({
-    song_number: z.string().min(1),
-    line_no: z.int().positive(),
-  })),
-  review: z.object({
-    state: z.enum(['proposed', 'approved', 'disputed', 'rejected']),
-    votes: z.array(z.object({
-      reviewer: z.string().min(1),
-      verdict: z.enum(['accept', 'reject']),
-    })).max(2),
-  }),
-});
+// The harness LabelSchema enforces C17 and the CR-10 shapes: review states and
+// verdicts, at most two distinct non-annotator votes, and distinct confusable
+// keys that are not accepted lines. The checks below need the edition.
 
 /** Shared checks for harness-parsed JSONL and new, schema-checked CSV proposals. */
 export function validateLabels(labels: readonly Label[], edition: EditionManifest): void {
@@ -42,17 +27,6 @@ export function validateLabels(labels: readonly Label[], edition: EditionManifes
     if (label.edition_code !== edition.code) fail(`expected edition_code ${edition.code}`);
     if (label.edition_revision !== edition.revision) fail(`expected edition_revision ${edition.revision}`);
 
-    const parsed = reviewFields.safeParse(label);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0]!;
-      throw new Error(`${id}: ${issue.path.join('.')}: ${issue.message}`);
-    }
-    const reviewers = new Set<string>();
-    for (const { reviewer } of parsed.data.review.votes) {
-      if (reviewer === label.annotator) fail('reviewer must not be the annotator');
-      if (reviewers.has(reviewer)) fail(`duplicate reviewer ${reviewer}`);
-      reviewers.add(reviewer);
-    }
 
     function checkSong(song: string, field: string): number {
       return lengths.get(song) ?? fail(`${field}: unknown song_number ${song}`);
@@ -70,7 +44,7 @@ export function validateLabels(labels: readonly Label[], edition: EditionManifes
       }
     }
     const seen = new Set<string>();
-    for (const { song_number, line_no } of parsed.data.confusable) {
+    for (const { song_number, line_no } of label.confusable) {
       const line = checkLine(song_number, line_no, 'confusable');
       if (accepted.has(line)) fail(`confusable contains accepted line ${line}`);
       if (seen.has(line)) fail(`duplicate confusable line ${line}`);
@@ -84,23 +58,25 @@ function isEvaluationPath(path: string): boolean {
   return evaluationNames.has(basename(path).toLowerCase());
 }
 
-export async function validateFile(path: string, editionDir = sample): Promise<Label[]> {
-  const labels = await loadLabels(path);
+/**
+ * Validates a label file against C17, CR-10 and the given edition. Files named
+ * dev.jsonl or test.jsonl (also through a symlink) must hold only
+ * evaluation-eligible labels; working files may hold any review state.
+ */
+export async function validateFile(path: string, editionDir: string): Promise<Label[]> {
+  const resolved = await realpath(path).catch(() => path);
+  const requireEligible = isEvaluationPath(path) || isEvaluationPath(resolved);
+  const labels = await loadLabels(path, { requireEligible });
   validateLabels(labels, await parseManifest(editionDir));
-  if (isEvaluationPath(path) || isEvaluationPath(await realpath(path))) {
-    for (const { id, review } of labels) {
-      if (review.state !== 'approved' || review.votes.length !== 2) {
-        throw new Error(`${id}: evaluation labels must be approved with two votes`);
-      }
-    }
-  }
   return labels;
 }
 
 if (import.meta.main) {
   try {
     const { positionals, values } = parseArgs({ allowPositionals: true, options: { edition: { type: 'string' } } });
-    if (positionals.length !== 1) throw new Error('Usage: pnpm labels:validate <jsonl> [--edition <dir>]');
+    if (positionals.length !== 1 || !values.edition) {
+      throw new Error('Usage: pnpm labels:validate <jsonl> --edition <dir>');
+    }
     const labels = await validateFile(positionals[0]!, values.edition);
     console.log(`Validated ${labels.length} labels`);
   } catch (error) {

@@ -6,12 +6,12 @@ of the JSONL.
 
 ```sh
 pnpm --silent labels:from-csv readers.csv --edition fixtures/editions/sample > working.jsonl
-pnpm labels:validate working.jsonl
+pnpm labels:validate working.jsonl --edition fixtures/editions/sample
 ```
 
 Import requires an edition directory containing the C16 manifest and song files.
-Validation defaults to `fixtures/editions/sample`. For another edition, pass the
-same `--edition <dir>` to both commands. Both check the edition code, revision
+Both commands require `--edition <dir>`; there is no default, so real labels are
+never checked against the synthetic sample edition. Both check the edition code, revision
 and natural keys against the manifest without connecting to PostgreSQL.
 
 ## Reader CSV

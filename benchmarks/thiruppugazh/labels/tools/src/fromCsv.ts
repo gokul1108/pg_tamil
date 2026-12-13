@@ -10,8 +10,8 @@ const header = ['query', 'intended_song_number', 'intended_line_no', 'category',
 
 export async function fromCsv(path: string, editionDir: string): Promise<Label[]> {
   // CSVs are pre-split reader submissions. Never open the reserved label file as CSV.
-  const heldOut = basename(labelsPath('test'));
-  const resolved = await realpath(path);
+  const heldOut = basename(labelsPath('test')).toLowerCase();
+  const resolved = await realpath(path).catch(() => path);
   if ([path, resolved].some(name => basename(name).toLowerCase() === heldOut)) {
     throw new Error('refusing to read held-out labels as CSV');
   }

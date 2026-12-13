@@ -147,6 +147,7 @@ test('song family 6 stays in dev', async () => {
 
 test('held-out filenames, aliases and disguised test rows cannot bypass the guard', async () => {
   await expect(validateFile(join(dir, 'TEST.jsonl'), edition)).rejects.toThrow(/held-out/);
+  await expect(fromCsv(join(dir, 'missing', 'TEST.jsonl'), edition)).rejects.toThrow(/held-out/);
   const path = join(dir, 'test.jsonl');
   await mkdir(path);
   const link = join(dir, 'input.csv');

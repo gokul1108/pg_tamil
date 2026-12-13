@@ -55,10 +55,16 @@ const AcceptSongSchema = z.object({
   supporting_lines: z.array(lineNo),
 });
 
+/** C17 / CR-10: review states and vote verdicts. */
+export const REVIEW_STATES = ['proposed', 'approved', 'disputed', 'rejected'] as const;
+export const VERDICTS = ['accept', 'reject'] as const;
+
 const ReviewSchema = z.object({
-  state: nonEmpty,
-  votes: z.array(z.object({ reviewer: nonEmpty, verdict: nonEmpty })),
+  state: z.enum(REVIEW_STATES),
+  votes: z.array(z.object({ reviewer: nonEmpty, verdict: z.enum(VERDICTS) })).max(2),
 });
+
+const LineKeySchema = z.object({ song_number: nonEmpty, line_no: lineNo });
 
 export const LabelSchema = z
   .object({
@@ -71,8 +77,8 @@ export const LabelSchema = z
     edition_revision: nonEmpty,
     accept: z.array(AcceptSchema),
     accept_song: AcceptSongSchema.nullable(),
-    // C17 fixes no element shape for `confusable` (its example is `[]`).
-    confusable: z.array(z.unknown()),
+    // C17 / CR-10: lines judged plausible but wrong.
+    confusable: z.array(LineKeySchema),
     annotator: nonEmpty,
     review: ReviewSchema,
     alias_served: z.boolean(),
@@ -86,12 +92,37 @@ export const LabelSchema = z
         ctx.addIssue({ code: 'custom', path: ['song_family'], message: `a negative label's song_family is neg-${l.id}` });
       }
     }
+    const reviewers = l.review.votes.map((v) => v.reviewer);
+    if (new Set(reviewers).size !== reviewers.length) {
+      ctx.addIssue({ code: 'custom', path: ['review', 'votes'], message: 'a reviewer votes at most once' });
+    }
+    if (reviewers.includes(l.annotator)) {
+      ctx.addIssue({ code: 'custom', path: ['review', 'votes'], message: 'the annotator cannot review their own label' });
+    }
+    const key = (k: { song_number: string; line_no: number }) => `${k.song_number}\u0000${k.line_no}`;
+    const accepted = new Set(l.accept.map(key));
+    const confusable = l.confusable.map(key);
+    if (new Set(confusable).size !== confusable.length) {
+      ctx.addIssue({ code: 'custom', path: ['confusable'], message: 'confusable has duplicates' });
+    }
+    if (confusable.some((k) => accepted.has(k))) {
+      ctx.addIssue({ code: 'custom', path: ['confusable'], message: 'confusable lists an accepted line' });
+    }
     if (l.category === 'cross_line' && l.accept_song === null) {
       ctx.addIssue({ code: 'custom', path: ['accept_song'], message: 'a cross_line label sets accept_song' });
     }
   });
 
 export type Label = z.infer<typeof LabelSchema>;
+
+/**
+ * C17 evaluation eligibility (CR-10): only approved labels with a completed
+ * double review may be scored. `loadLabels` reads evaluation splits, so it
+ * enforces this; working files are validated by the label tools instead.
+ */
+export function isEvaluationEligible(l: Label): boolean {
+  return l.review.state === 'approved' && l.review.votes.length === 2;
+}
 
 export type LoadLabelsOptions = {
   /** Environment to read `PG_TAMIL_FINAL_AUTH` from. Defaults to `process.env`. */
@@ -145,6 +176,9 @@ export async function loadLabels(path: string, opts: LoadLabelsOptions = {}): Pr
       throw new Error(`${where}: invalid label: ${issues}`);
     }
     if (seen.has(parsed.data.id)) throw new Error(`${where}: duplicate label id ${parsed.data.id}`);
+    if (!isEvaluationEligible(parsed.data)) {
+      throw new Error(`${where}: label ${parsed.data.id} is not evaluation-eligible (needs state approved and two votes)`);
+    }
     seen.add(parsed.data.id);
     labels.push(parsed.data);
   }

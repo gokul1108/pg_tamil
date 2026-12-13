@@ -115,6 +115,44 @@ describe('schema (C17)', () => {
   });
 });
 
+describe('CR-10 review and confusable shapes', () => {
+  const opts = { ...noEnv, changesPath: noAuthChanges };
+  test('rejects an unknown review state and verdict', async () => {
+    const bad1 = label({ review: { state: 'pending', votes: C17_EXAMPLE.review.votes } });
+    await expect(loadLabels(await file('dev.jsonl', [bad1]), opts)).rejects.toThrow(/review\.state/);
+    const bad2 = label({ review: { state: 'approved', votes: [{ reviewer: 'r01', verdict: 'yes' }, { reviewer: 'r02', verdict: 'accept' }] } });
+    await expect(loadLabels(await file('dev.jsonl', [bad2]), opts)).rejects.toThrow(/verdict/);
+  });
+
+  test('rejects more than two votes, repeat reviewers and self-review', async () => {
+    const v = (reviewer: string) => ({ reviewer, verdict: 'accept' });
+    for (const votes of [[v('r01'), v('r02'), v('r04')], [v('r01'), v('r01')], [v('r01'), v('r03')]]) {
+      const bad = label({ review: { state: 'approved', votes } });
+      await expect(loadLabels(await file('dev.jsonl', [bad]), opts)).rejects.toThrow(/review\.votes/);
+    }
+  });
+
+  test('confusable holds distinct line keys that are not accepted', async () => {
+    const ok = label({ confusable: [{ song_number: '7', line_no: 2 }] });
+    expect(await loadLabels(await file('dev.jsonl', [ok]), opts)).toHaveLength(1);
+    for (const confusable of [
+      [{ song_number: '6', line_no: 1 }],
+      [{ song_number: '7', line_no: 2 }, { song_number: '7', line_no: 2 }],
+      ['6:1'],
+    ]) {
+      const bad = label({ confusable });
+      await expect(loadLabels(await file('dev.jsonl', [bad]), opts)).rejects.toThrow(/confusable/);
+    }
+  });
+
+  test('evaluation files hold only approved, double-reviewed labels', async () => {
+    const proposed = label({ review: { state: 'proposed', votes: [] } });
+    await expect(loadLabels(await file('dev.jsonl', [proposed]), opts)).rejects.toThrow(/evaluation-eligible/);
+    const oneVote = label({ review: { state: 'approved', votes: [C17_EXAMPLE.review.votes[0]] } });
+    await expect(loadLabels(await file('dev.jsonl', [oneVote]), opts)).rejects.toThrow(/evaluation-eligible/);
+  });
+});
+
 describe('held-out guard', () => {
   test('loadLabels refuses test split without recorded authorization', async () => {
     const path = await file('heldout.jsonl', [label({ split: 'test' })]);

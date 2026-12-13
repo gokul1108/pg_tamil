@@ -80,8 +80,8 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | H0 | Licence, 20 songs, 50 pilot labels | — | Project owner | — | ⬜ | |
 | H1 | Neon project, owner sign-off for billable operations, credentials | — | Project owner | — | ⬜ | |
 | T1.1 | Search normalization and offset map | A | Opus 5.5 | T0.1 | ✅ | W1; perf fix by GPT 6.3 Astra (owner, Opus limit), checked by orchestrator |
-| T1.2 | Tamil letters state machine | A | Opus 5.5 | T1.1 | 🟦 | W3, GPT 6.3 Astra (owner) |
-| T1.3 | Tokens and span conversion | A | Opus 5.5 | T1.2 | ⬜ | |
+| T1.2 | Tamil letters state machine | A | Opus 5.5 | T1.1 | ✅ | GPT 6.3 Astra (owner), review APPROVE |
+| T1.3 | Tokens and span conversion | A | Opus 5.5 | T1.2 | 🟦 | W3 |
 | T1.4 | Independent Unicode fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W1, advisor APPROVE; CR-9 |
 | T1.5 | Fixture runner, property tests, fuzz | A | Opus 5.5 | T1.3, T1.4 | ⬜ | |
 | T2.1 | WASM binding: analysis exports | D | Opus 5.5 | T1.3 | ⬜ | |

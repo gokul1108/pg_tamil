@@ -198,6 +198,7 @@ Rules:
 - TDD. Write the listed tests first, see them fail, implement, see them pass.
 - Run every "Verify" command in the task. Paste their final output in your report.
 - Commit on branch task/{ID}-{slug} with conventional commit messages. Never push.
+  Never list an AI or agent as a contributor (no Co-Authored-By or "Generated with" lines).
 - Credentials come from environment variables only. Never print, log or commit them.
 - If the spec is ambiguous, stop and report BLOCKED with one precise question.
   Do not guess on anything that touches contracts.md.
@@ -255,7 +256,8 @@ The oracle and the contracts share assumptions, so include hand-derived adversar
 cases for every table. Where the oracle and contracts.md disagree, follow
 contracts.md and list the disagreement in your report.
 
-Commit on branch task/{ID}-{slug}. Never push. Report STATUS, BRANCH, FILES, and the case
+Commit on branch task/{ID}-{slug}. Never push. Never list an AI or agent as a
+contributor (no Co-Authored-By or "Generated with" lines). Report STATUS, BRANCH, FILES, and the case
 count per file.
 ```
 

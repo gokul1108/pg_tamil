@@ -62,7 +62,11 @@ export async function importEdition(client: pg.PoolClient, dir: string): Promise
     await client.query('COMMIT');
     return report;
   } catch (error) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // The connection may be gone; keep the original error.
+    }
     throw error;
   }
 }

@@ -81,6 +81,30 @@ fn token_native_json() {
 }
 
 #[test]
+fn token_json_round_trips() {
+    for t in tokenize("முருகன் temple 12 ௧௨", V1) {
+        let json = serde_json::to_string(&t).unwrap();
+        assert_eq!(serde_json::from_str::<tamil_core::Token>(&json).unwrap(), t);
+    }
+}
+
+#[test]
+fn token_json_rejects_non_byte_units_and_bad_spans() {
+    let bad = [
+        r#"{"text":"a","script":"latin","span":{"start":0,"end":1,"unit":"utf16"}}"#,
+        r#"{"text":"a","script":"latin","span":{"start":0,"end":1}}"#,
+        r#"{"text":"a","script":"latin","span":{"start":2,"end":1,"unit":"byte"}}"#,
+        r#"{"text":"a","script":"latin","span":{"start":0,"end":1,"unit":"byte"},"extra":1}"#,
+    ];
+    for json in bad {
+        assert!(
+            serde_json::from_str::<tamil_core::Token>(json).is_err(),
+            "{json}"
+        );
+    }
+}
+
+#[test]
 fn tokens_match_c17_fixtures() {
     #[derive(Deserialize)]
     struct Case {

@@ -2,6 +2,7 @@
 
 use core::ops::Range;
 
+use serde::de::{self, Deserialize, Deserializer};
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
 use crate::letters::units;
@@ -39,6 +40,43 @@ impl Serialize for Token {
         s.serialize_field("script", &self.script)?;
         s.serialize_field("span", &ByteSpan(self.start, self.end))?;
         s.end()
+    }
+}
+
+/// Reads the native JSON written by `Serialize`. Span units other than
+/// `"byte"`, unknown fields and reversed spans are rejected.
+impl<'de> Deserialize<'de> for Token {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        enum ByteUnit {
+            #[serde(rename = "byte")]
+            Byte,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct WireSpan {
+            start: usize,
+            end: usize,
+            #[allow(dead_code)]
+            unit: ByteUnit,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct WireToken {
+            text: String,
+            script: Script,
+            span: WireSpan,
+        }
+        let w = WireToken::deserialize(deserializer)?;
+        if w.span.end < w.span.start {
+            return Err(de::Error::custom("token span end precedes start"));
+        }
+        Ok(Token {
+            text: w.text,
+            script: w.script,
+            start: w.span.start,
+            end: w.span.end,
+        })
     }
 }
 

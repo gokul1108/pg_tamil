@@ -84,7 +84,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T1.3 | Tokens and span conversion | A | Opus 5.5 | T1.2 | ✅ | W3, review fix (Token Deserialize) by orchestrator |
 | T1.4 | Independent Unicode fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W1, advisor APPROVE; CR-9 |
 | T1.5 | Fixture runner, property tests, fuzz | A | Opus 5.5 | T1.3, T1.4 | ✅ | W4, review APPROVE; units check and fuzz .gitignore by orchestrator |
-| T2.1 | WASM binding: analysis exports | D | Opus 5.5 | T1.3 | 🟦 | W5 (after G1 GO) |
+| T2.1 | WASM binding: analysis exports | D | Opus 5.5 | T1.3 | ✅ | W5; Gemini and Astra CHANGES (same 2 findings), fixed by orchestrator |
 | T2.2 | Native/WASM parity harness (Unicode functions) | D | Opus 5.5 | T2.1, T1.5 | ⬜ | |
 | T2.3 | Next.js Node route smoke test | D | Opus 5.5 | T2.1 | ⬜ | |
 | T3.0 | Independent key and query fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W2, advisor APPROVE (162 cases, 0 mismatches) |

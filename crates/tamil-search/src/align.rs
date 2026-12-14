@@ -47,7 +47,12 @@ fn is_aligned(text: &str, conjuncts: &[Range<usize>], a: usize, b: usize) -> boo
             .and_then(|s| s.chars().next())
             .is_some_and(is_mark)
     };
-    let inside = |p: usize| conjuncts.iter().any(|r| r.start < p && p < r.end);
+    // `conjuncts` is sorted and non-overlapping (C3 units in order), so the
+    // only range that can contain p is the last one starting before it.
+    let inside = |p: usize| {
+        let i = conjuncts.partition_point(|r| r.start < p);
+        i > 0 && conjuncts.get(i - 1).is_some_and(|r| p < r.end)
+    };
     !mark_at(a) && !mark_at(b) && !inside(a) && !inside(b)
 }
 

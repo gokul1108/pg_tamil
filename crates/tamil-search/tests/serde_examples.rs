@@ -244,3 +244,17 @@ fn verified_round_trips() {
     let v: Verified = round_trip(example);
     assert_eq!(v.tier, Tier::SandhiRule);
 }
+
+/// General conventions: `Option::None` is `null` and the field is always
+/// present, so omitting a `None` field is an error, not `None`.
+#[test]
+fn candidate_option_fields_must_be_present() {
+    for field in ["skeleton_distance_bp", "variant_index", "alias"] {
+        let mut v: Value = serde_json::from_str(C18_CANDIDATE_C).unwrap();
+        v.as_object_mut().unwrap().remove(field).expect(field);
+        assert!(
+            serde_json::from_value::<Candidate>(v).is_err(),
+            "omitted {field} must be rejected"
+        );
+    }
+}

@@ -12,6 +12,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::LineKeys;
 
+/// For `#[serde(deserialize_with = "required")]` on an `Option` field: the
+/// field must be present, with `null` for `None` (General conventions).
+/// Without it, serde's derive would read an omitted field as `None`.
+pub(crate) fn required<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer)
+}
+
 /// A half-open byte range into a text. Native JSON:
 /// `{"start": n, "end": n, "unit": "byte"}`.
 ///
@@ -159,10 +170,13 @@ pub struct Candidate {
     pub keys: LineKeys,
     pub branch: Branch,
     /// Branch C only.
+    #[serde(deserialize_with = "required")]
     pub skeleton_distance_bp: Option<u16>,
     /// Branch C only: an index into `plan.skeleton_variants`.
+    #[serde(deserialize_with = "required")]
     pub variant_index: Option<usize>,
     /// Branch E only.
+    #[serde(deserialize_with = "required")]
     pub alias: Option<AliasHit>,
 }
 

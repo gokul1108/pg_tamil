@@ -284,8 +284,22 @@ fn check_spans(line: &str, spans: &[ByteSpan]) -> Result<(), TestCaseError> {
         prop_assert!(line.is_char_boundary(s.start) && line.is_char_boundary(s.end));
         prop_assert!(s.start >= prev_end, "sorted and non-overlapping");
         prev_end = s.end;
-        let first = line[s.start..].chars().next();
-        prop_assert!(!first.is_some_and(is_mark), "span starts on a mark");
+    }
+    Ok(())
+}
+
+/// ExactOriginal spans are occurrences in the original line itself, so they
+/// never start on a mark. Other tiers map through C2 provenance, where a
+/// shared NFC group may start on one (see `normalized_span_may_start_on_a_mark`).
+fn check_original_start(line: &str, v: &tamil_search::Verified) -> Result<(), TestCaseError> {
+    if v.tier == Tier::ExactOriginal {
+        for s in &v.spans {
+            let first = line[s.start..].chars().next();
+            prop_assert!(
+                !first.is_some_and(is_mark),
+                "ExactOriginal span starts on a mark"
+            );
+        }
     }
     Ok(())
 }
@@ -298,6 +312,7 @@ proptest! {
         {
             prop_assert!(p.tamil_only);
             check_spans(&line, &v.spans)?;
+            check_original_start(&line, &v)?;
         }
     }
 
@@ -313,6 +328,7 @@ proptest! {
         let p = crafted(&literal, &[(compact.as_str(), kind)]);
         if let Some(v) = verify(&p, &line) {
             check_spans(&line, &v.spans)?;
+            check_original_start(&line, &v)?;
         }
     }
 
@@ -327,4 +343,24 @@ proptest! {
             prop_assert!(v.is_some(), "{:?} must verify against itself", line);
         }
     }
+}
+
+/// C2: `\u{0BCD}\u{0340}அ` normalizes to `\u{0BCD}\u{0300}அ`, one shared NFC
+/// group for the first two scalars. An aligned ExactNormalized hit for
+/// `\u{0300}அ` maps through that group to `[0,8)`, which starts on pulli.
+#[test]
+fn normalized_span_may_start_on_a_mark() {
+    let v = verify(&plan("\u{0300}அ"), "\u{0BCD}\u{0340}அ").unwrap();
+    assert_eq!(v.tier, Tier::ExactNormalized);
+    assert_eq!(v.spans, [0..8]);
+}
+
+/// `ஷ` occurs unaligned inside every `க்ஷ` and once aligned at the end: every
+/// interior occurrence is skipped. (The conjunct lookup is a binary search.)
+#[test]
+fn every_conjunct_interior_is_skipped() {
+    let line = format!("{} ஷ", "க்ஷ".repeat(2_000));
+    let v = verify(&plan("ஷ"), &line).unwrap();
+    assert_eq!(v.tier, Tier::ExactOriginal);
+    assert_eq!(v.spans, [line.len() - 3..line.len()]);
 }

@@ -95,6 +95,11 @@ fn token_json_rejects_non_byte_units_and_bad_spans() {
         r#"{"text":"a","script":"latin","span":{"start":0,"end":1}}"#,
         r#"{"text":"a","script":"latin","span":{"start":2,"end":1,"unit":"byte"}}"#,
         r#"{"text":"a","script":"latin","span":{"start":0,"end":1,"unit":"byte"},"extra":1}"#,
+        // C4 native JSON is objects with string enums only (G1 review).
+        r#"{"text":"a","script":"latin","span":{"start":0,"end":1,"unit":{"byte":null}}}"#,
+        r#"{"text":"a","script":"latin","span":[0,1,"byte"]}"#,
+        r#"["a","latin",{"start":0,"end":1,"unit":"byte"}]"#,
+        r#"{"text":"a","script":{"latin":null},"span":{"start":0,"end":1,"unit":"byte"}}"#,
     ];
     for json in bad {
         assert!(

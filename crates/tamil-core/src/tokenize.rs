@@ -1,5 +1,7 @@
 //! Tokens with spans into the original input (C4).
 
+use core::fmt;
+use core::marker::PhantomData;
 use core::ops::Range;
 
 use serde::de::{self, Deserialize, Deserializer};
@@ -43,39 +45,65 @@ impl Serialize for Token {
     }
 }
 
-/// Reads the native JSON written by `Serialize`. Span units other than
-/// `"byte"`, unknown fields and reversed spans are rejected.
+/// Accepts only a map (a JSON object), never the sequence form that derived
+/// struct deserialization also allows.
+struct MapOnly<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for MapOnly<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct MapVisitor<T>(PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> de::Visitor<'de> for MapVisitor<T> {
+            type Value = T;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("an object")
+            }
+            fn visit_map<A: de::MapAccess<'de>>(self, map: A) -> Result<T, A::Error> {
+                T::deserialize(de::value::MapAccessDeserializer::new(map))
+            }
+        }
+        deserializer
+            .deserialize_map(MapVisitor(PhantomData))
+            .map(MapOnly)
+    }
+}
+
+/// Reads the native JSON written by `Serialize` (C4) and nothing looser:
+/// the token and its span must be objects, `script` and `unit` must be
+/// strings, `unit` must be `"byte"`, and unknown fields and reversed spans
+/// are rejected.
 impl<'de> Deserialize<'de> for Token {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(serde::Deserialize)]
-        enum ByteUnit {
-            #[serde(rename = "byte")]
-            Byte,
-        }
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct WireSpan {
             start: usize,
             end: usize,
-            #[allow(dead_code)]
-            unit: ByteUnit,
+            unit: String,
         }
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct WireToken {
             text: String,
-            script: Script,
-            span: WireSpan,
+            script: String,
+            span: MapOnly<WireSpan>,
         }
-        let w = WireToken::deserialize(deserializer)?;
-        if w.span.end < w.span.start {
+        let MapOnly(w) = MapOnly::<WireToken>::deserialize(deserializer)?;
+        let MapOnly(span) = w.span;
+        if span.unit != "byte" {
+            return Err(de::Error::invalid_value(
+                de::Unexpected::Str(&span.unit),
+                &"\"byte\"",
+            ));
+        }
+        if span.end < span.start {
             return Err(de::Error::custom("token span end precedes start"));
         }
+        let script = Script::deserialize(de::value::StrDeserializer::<D::Error>::new(&w.script))?;
         Ok(Token {
             text: w.text,
-            script: w.script,
-            start: w.span.start,
-            end: w.span.end,
+            script,
+            start: span.start,
+            end: span.end,
         })
     }
 }

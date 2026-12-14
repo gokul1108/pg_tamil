@@ -10,7 +10,8 @@
   "scripts": {
     "build": "wasm-pack build --target nodejs --release",
     "pretest": "wasm-pack build --target nodejs --release",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --exclude test/parity.test.ts",
+    "test:parity": "wasm-pack build --target nodejs --release && vitest run test/parity.test.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",

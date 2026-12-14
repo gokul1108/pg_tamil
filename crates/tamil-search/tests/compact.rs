@@ -213,48 +213,6 @@ fn decoder_round_trips_goldens() {
     assert_eq!(decode("xq"), None);
 }
 
-/// Minimal JSON string reader for the fixture file (no new dependencies).
-fn json_string_field(line: &str, field: &str) -> Option<String> {
-    let key = format!("\"{field}\":");
-    let rest = line[line.find(&key)? + key.len()..].trim_start();
-    let mut chars = rest.strip_prefix('"')?.chars();
-    let mut out = String::new();
-    let hex4 = |chars: &mut core::str::Chars<'_>| -> Option<u32> {
-        let s: String = chars.by_ref().take(4).collect();
-        u32::from_str_radix(&s, 16).ok()
-    };
-    loop {
-        match chars.next()? {
-            '"' => return Some(out),
-            '\\' => match chars.next()? {
-                '"' => out.push('"'),
-                '\\' => out.push('\\'),
-                '/' => out.push('/'),
-                'b' => out.push('\u{8}'),
-                'f' => out.push('\u{C}'),
-                'n' => out.push('\n'),
-                'r' => out.push('\r'),
-                't' => out.push('\t'),
-                'u' => {
-                    let hi = hex4(&mut chars)?;
-                    let scalar = if (0xD800..0xDC00).contains(&hi) {
-                        if chars.next()? != '\\' || chars.next()? != 'u' {
-                            return None;
-                        }
-                        let lo = hex4(&mut chars)?;
-                        0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)
-                    } else {
-                        hi
-                    };
-                    out.push(char::from_u32(scalar)?);
-                }
-                _ => return None,
-            },
-            c => out.push(c),
-        }
-    }
-}
-
 /// Cross-check against the independent T3.0 key fixtures.
 #[test]
 fn fixture_keys_v1_compact_ascii() {
@@ -263,12 +221,13 @@ fn fixture_keys_v1_compact_ascii() {
     let mut checked = 0;
     let mut failures = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        let id = json_string_field(line, "id").expect("id");
-        let Some(expected) = json_string_field(line, "compact_ascii") else {
+        let case: serde_json::Value = serde_json::from_str(line).expect("fixture line is JSON");
+        let id = case["id"].as_str().expect("id");
+        let Some(expected) = case.get("compact_ascii").and_then(|v| v.as_str()) else {
             continue;
         };
-        let normalized = json_string_field(line, "normalized").expect("normalized");
-        let actual = compact_ascii(&normalized);
+        let normalized = case["normalized"].as_str().expect("normalized");
+        let actual = compact_ascii(normalized);
         if actual != expected {
             failures.push(format!("{id}: expected {expected:?}, got {actual:?}"));
         }

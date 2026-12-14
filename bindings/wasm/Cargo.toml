@@ -12,6 +12,8 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+serde.workspace = true
+serde-wasm-bindgen.workspace = true
 tamil-core.workspace = true
 tamil-search.workspace = true
 wasm-bindgen.workspace = true

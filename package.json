@@ -14,7 +14,9 @@
     "db:down": "docker compose -f docker/compose.yml down -v",
     "locale-gate": "node scripts/locale-gate.ts",
     "labels:from-csv": "node benchmarks/thiruppugazh/labels/tools/src/fromCsv.ts",
+    "labels:freeze-check": "node benchmarks/thiruppugazh/labels/tools/src/freezeCheck.ts",
     "labels:kappa": "node benchmarks/thiruppugazh/labels/tools/src/kappa.ts",
+    "labels:split": "node benchmarks/thiruppugazh/labels/tools/src/split.ts",
     "labels:validate": "node benchmarks/thiruppugazh/labels/tools/src/validate.ts"
   },
   "devDependencies": {

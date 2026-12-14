@@ -330,3 +330,74 @@ mod no_panic {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Native JSON (C10 TermStats, C18 Candidate.keys)
+// ---------------------------------------------------------------------------
+
+mod native_json {
+    use tamil_search::{LineKeys, TermStats, roman_key, roman_skeleton};
+
+    fn skel(term: &str) -> String {
+        roman_skeleton(&roman_key(term))
+    }
+
+    /// The C18 example, read and written back exactly.
+    #[test]
+    fn term_stats_c18_example_round_trips() {
+        let json = r#"{"song_count":5,"terms":[["பெருமாளே",5],["பள்ளி",1]]}"#;
+        let stats: TermStats = serde_json::from_str(json).unwrap();
+        assert_eq!(stats.song_count(), 5);
+        assert_eq!(stats.idf_bp(&skel("பெருமாளே")), 0);
+        assert_eq!(stats.idf_bp("pali"), 8000);
+        assert_eq!(serde_json::to_string(&stats).unwrap(), json);
+    }
+
+    /// Terms that share a skeleton are all kept in the JSON; lookup takes
+    /// the largest df (C10).
+    #[test]
+    fn term_stats_json_keeps_skeleton_collisions() {
+        let json = r#"{"song_count":5,"terms":[["பள்ளி",3],["பல்லி",1]]}"#;
+        let stats: TermStats = serde_json::from_str(json).unwrap();
+        assert_eq!(stats.idf_bp("pali"), 4000);
+        assert_eq!(serde_json::to_string(&stats).unwrap(), json);
+    }
+
+    #[test]
+    fn empty_term_stats_json() {
+        assert_eq!(
+            serde_json::to_string(&TermStats::empty()).unwrap(),
+            r#"{"song_count":0,"terms":[]}"#
+        );
+        let stats: TermStats = serde_json::from_str(r#"{"song_count":0,"terms":[]}"#).unwrap();
+        assert_eq!(stats, TermStats::empty());
+    }
+
+    /// Deserialization validates through `TermStats::new`.
+    #[test]
+    fn term_stats_json_rejects_invalid() {
+        for json in [
+            r#"{"song_count":5,"terms":[["பள்ளி",0]]}"#,
+            r#"{"song_count":5,"terms":[["பள்ளி",6]]}"#,
+            r#"{"song_count":5,"terms":[],"extra":1}"#,
+            r#"{"terms":[]}"#,
+            r#"[5,[]]"#,
+        ] {
+            assert!(serde_json::from_str::<TermStats>(json).is_err(), "{json}");
+        }
+    }
+
+    #[test]
+    fn line_keys_json_has_four_fields() {
+        let keys = LineKeys {
+            normalized: "பள்ளி".into(),
+            compact_ascii: "paLLi".into(),
+            roman_key: "palli".into(),
+            roman_skeleton: "pali".into(),
+        };
+        let json = r#"{"normalized":"பள்ளி","compact_ascii":"paLLi","roman_key":"palli","roman_skeleton":"pali"}"#;
+        assert_eq!(serde_json::to_string(&keys).unwrap(), json);
+        assert_eq!(serde_json::from_str::<LineKeys>(json).unwrap(), keys);
+        assert!(serde_json::from_str::<LineKeys>(r#"{"normalized":"x"}"#).is_err());
+    }
+}

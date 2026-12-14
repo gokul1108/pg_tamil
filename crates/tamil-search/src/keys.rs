@@ -13,8 +13,10 @@ const MAX_SONG_BYTES: usize = 65_536;
 /// Max term length for `term_stats`, in bytes of the normalized token (C1).
 const MAX_TERM_BYTES: usize = 512;
 
-/// The stored keys of one document line (C9).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The stored keys of one document line (C9). Native JSON is the four
+/// fields as a flat object (C18 `Candidate.keys`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LineKeys {
     /// C2 search normalization of the line.
     pub normalized: String,

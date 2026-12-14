@@ -1,7 +1,10 @@
 //! Term statistics (C10).
 
 use std::collections::BTreeMap;
+use std::fmt;
 
+use serde::de::{self, Deserialize, Deserializer};
+use serde::ser::{Serialize, SerializeStruct, Serializer};
 use tamil_core::{AnalysisError, RulesVersion, normalize};
 
 use crate::{roman_key, roman_skeleton};
@@ -11,11 +14,13 @@ const IDF_MAX_BP: u64 = 10_000;
 
 /// Song-level document frequencies keyed by term skeleton (C10).
 ///
-/// Holds N (the song count) and, for each distinct skeleton, the largest df
-/// among the terms that share it. All arithmetic is integer (`u64`).
+/// Holds N (the song count), the `(term, df)` pairs as given (for the native
+/// JSON), and for each distinct skeleton the largest df among the terms that
+/// share it. All arithmetic is integer (`u64`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TermStats {
     song_count: u32,
+    terms: Vec<(String, u32)>,
     max_df_by_skeleton: BTreeMap<String, u32>,
 }
 
@@ -24,6 +29,7 @@ impl TermStats {
     pub fn empty() -> Self {
         TermStats {
             song_count: 0,
+            terms: Vec::new(),
             max_df_by_skeleton: BTreeMap::new(),
         }
     }
@@ -35,17 +41,19 @@ impl TermStats {
     /// is 0 or exceeds N. Never panics.
     pub fn new(song_count: u32, terms: Vec<(String, u32)>) -> Result<Self, AnalysisError> {
         let mut max_df_by_skeleton: BTreeMap<String, u32> = BTreeMap::new();
-        for (term, df) in terms {
+        for (term, df) in &terms {
+            let df = *df;
             if df == 0 || df > song_count {
                 return Err(AnalysisError::StatsInvalid);
             }
-            let normalized = normalize(&term, RulesVersion::V1).text;
+            let normalized = normalize(term, RulesVersion::V1).text;
             let skeleton = roman_skeleton(&roman_key(&normalized));
             let entry = max_df_by_skeleton.entry(skeleton).or_insert(df);
             *entry = (*entry).max(df);
         }
         Ok(TermStats {
             song_count,
+            terms,
             max_df_by_skeleton,
         })
     }
@@ -81,5 +89,41 @@ impl TermStats {
         self.max_df_by_skeleton
             .get(token_skeleton)
             .map(|&df| u64::from(df))
+    }
+}
+
+/// Native JSON (C10): `{"song_count": N, "terms": [[term, df], ...]}`, with the
+/// terms exactly as given to `new`.
+impl Serialize for TermStats {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut s = serializer.serialize_struct("TermStats", 2)?;
+        s.serialize_field("song_count", &self.song_count)?;
+        s.serialize_field("terms", &self.terms)?;
+        s.end()
+    }
+}
+
+/// Reads only the C10 native JSON object and validates it through
+/// [`TermStats::new`], so a df of 0 or above N is rejected.
+impl<'de> Deserialize<'de> for TermStats {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Wire {
+            song_count: u32,
+            terms: Vec<(String, u32)>,
+        }
+        struct ObjectOnly;
+        impl<'de> de::Visitor<'de> for ObjectOnly {
+            type Value = Wire;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a TermStats object")
+            }
+            fn visit_map<A: de::MapAccess<'de>>(self, map: A) -> Result<Wire, A::Error> {
+                Wire::deserialize(de::value::MapAccessDeserializer::new(map))
+            }
+        }
+        let w = deserializer.deserialize_map(ObjectOnly)?;
+        TermStats::new(w.song_count, w.terms).map_err(de::Error::custom)
     }
 }

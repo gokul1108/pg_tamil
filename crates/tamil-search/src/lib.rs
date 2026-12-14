@@ -24,3 +24,12 @@ pub use plan::{Fragment, QueryPlan, Variant, VariantKind, VariantToken, plan_que
 #[doc(hidden)]
 pub use plan::{PlanWork, plan_query_with_work};
 pub use tamil_core::{Script, Token};
+
+mod align;
+mod types;
+
+pub use align::verify;
+pub use types::{
+    AliasHit, AliasMatch, Branch, ByteSpan, Candidate, Evidence, MatchKind, RankStatus, RankedLine,
+    RankedSong, Ranking, Tier, Verified,
+};

@@ -138,7 +138,9 @@ fn unknown_fields_are_rejected() {
         };
         assert!(err, "{name} accepted an unknown field");
     }
-    assert!(serde_json::from_str::<ByteSpan>(r#"{"start":0,"end":1,"unit":"byte","x":1}"#).is_err());
+    assert!(
+        serde_json::from_str::<ByteSpan>(r#"{"start":0,"end":1,"unit":"byte","x":1}"#).is_err()
+    );
 }
 
 #[test]
@@ -168,7 +170,9 @@ fn reversed_byte_span_is_accepted_on_input() {
 fn enum_wire_names() {
     let names = |v: Value| v.to_string();
     assert_eq!(
-        names(serde_json::to_value([Branch::A, Branch::B, Branch::C, Branch::D, Branch::E]).unwrap()),
+        names(
+            serde_json::to_value([Branch::A, Branch::B, Branch::C, Branch::D, Branch::E]).unwrap()
+        ),
         r#"["a","b","c","d","e"]"#
     );
     assert_eq!(

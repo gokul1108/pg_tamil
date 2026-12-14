@@ -4,10 +4,14 @@
 //! derived by hand from their tables (every Tamil scalar used here is 3 UTF-8
 //! bytes); none were taken from this implementation.
 
+// The brief's tests compare spans with one-element range arrays (`[0..33]`),
+// verbatim; `ByteSpan: PartialEq<Range<usize>>` makes that comparison exact.
+#![allow(clippy::single_range_in_vec_init)]
+
 use proptest::prelude::*;
 use tamil_search::{
-    ByteSpan, Evidence, QueryPlan, RulesVersion, TermStats, Tier, Variant, VariantKind,
-    plan_query, verify,
+    ByteSpan, Evidence, QueryPlan, RulesVersion, TermStats, Tier, Variant, VariantKind, plan_query,
+    verify,
 };
 
 const V1: RulesVersion = RulesVersion::V1;
@@ -114,11 +118,12 @@ fn evidence_follows_the_tier() {
 }
 
 /// `பத்தித் திருநகை` starts after `முத்தைத்தரு ` (11 scalars + a space = 34
-/// bytes) and is 14 scalars long (42 bytes).
+/// bytes) and is 14 Tamil scalars plus one space long (43 bytes). C4 agrees:
+/// `முத்தைத்தரு பத்தித்` is `[0, 55)`, and ` திருநகை` adds 22 bytes.
 #[test]
 fn exact_original_span_is_the_occurrence() {
     let v = verify(&plan("பத்தித் திருநகை"), L).unwrap();
-    assert_eq!(v.spans, [34..76]);
+    assert_eq!(v.spans, [34..77]);
 }
 
 /// The gemination pattern `muttYttaru` covers `முத்தைத்தரு`: bytes `[0, 33)`.
@@ -219,7 +224,10 @@ fn sandhi_patterns_are_tried_in_list_order() {
 
 #[test]
 fn empty_patterns_never_hit() {
-    let p = crafted("", &[("", VariantKind::Literal), ("", VariantKind::Elision)]);
+    let p = crafted(
+        "",
+        &[("", VariantKind::Literal), ("", VariantKind::Elision)],
+    );
     assert!(verify(&p, "பதி").is_none());
     assert!(verify(&p, "").is_none());
 }
@@ -285,11 +293,11 @@ fn check_spans(line: &str, spans: &[ByteSpan]) -> Result<(), TestCaseError> {
 proptest! {
     #[test]
     fn verify_never_panics(query in arb_text(), line in arb_text()) {
-        if let Ok(p) = plan_query(&query, V1, &TermStats::empty()) {
-            if let Some(v) = verify(&p, &line) {
-                prop_assert!(p.tamil_only);
-                check_spans(&line, &v.spans)?;
-            }
+        if let Ok(p) = plan_query(&query, V1, &TermStats::empty())
+            && let Some(v) = verify(&p, &line)
+        {
+            prop_assert!(p.tamil_only);
+            check_spans(&line, &v.spans)?;
         }
     }
 
@@ -310,13 +318,13 @@ proptest! {
 
     #[test]
     fn query_found_in_its_own_line(query in arb_text()) {
-        if let Ok(p) = plan_query(&query, V1, &TermStats::empty()) {
-            if p.tamil_only {
-                // The literal is the normalized query, which normalizes to itself.
-                let line = p.normalized.clone();
-                let v = verify(&p, &line);
-                prop_assert!(v.is_some(), "{:?} must verify against itself", line);
-            }
+        if let Ok(p) = plan_query(&query, V1, &TermStats::empty())
+            && p.tamil_only
+        {
+            // A Tamil-only query always verifies against its own normalized text.
+            let line = p.normalized.clone();
+            let v = verify(&p, &line);
+            prop_assert!(v.is_some(), "{:?} must verify against itself", line);
         }
     }
 }

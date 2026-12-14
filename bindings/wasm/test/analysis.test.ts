@@ -139,9 +139,21 @@ describe('hostile version arguments', () => {
         throw new Error('boom');
       },
     };
+    const trapping = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error('trap');
+        },
+        getPrototypeOf() {
+          throw new Error('trap');
+        },
+      },
+    );
     return [
       ['cyclic array', cyclic],
       ['revoked proxy', proxy],
+      ['proxy with throwing traps', trapping],
       ['throwing Symbol.toStringTag', throwingTag],
       ['bigint', 1n],
       ['string', '1'],

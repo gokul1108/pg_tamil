@@ -5,8 +5,6 @@ import type * as Core from '@pg-tamil/wasm';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const RULES_VERSION = 1;
-
 // C1: at most 200 scalars after trimming Unicode White_Space, checked before
 // analysis. JS trim() is not the same set (it strips U+FEFF, keeps U+0085).
 const MAX_QUERY_SCALARS = 200;
@@ -39,9 +37,11 @@ export async function GET(request: Request): Promise<Response> {
   } catch {
     return Response.json({ status: 'error', error: { code: 'Unavailable' } }, { status: 500 });
   }
-  const normalized = wasm.normalize(q, RULES_VERSION);
-  if (!normalized.ok) return Response.json({ status: 'error', error: normalized.error }, { status: 400 });
+  // The query is a string within the C1 cap, so an error envelope here is
+  // internal (a rules-version or adapter fault), not the caller's: HTTP 500.
+  const normalized = wasm.normalize(q, wasm.RULES_VERSION);
+  if (!normalized.ok) return Response.json({ status: 'error', error: normalized.error }, { status: 500 });
   const result = wasm.letters(normalized.value);
-  if (!result.ok) return Response.json({ status: 'error', error: result.error }, { status: 400 });
+  if (!result.ok) return Response.json({ status: 'error', error: result.error }, { status: 500 });
   return Response.json({ status: 'ok', letters: result.value });
 }

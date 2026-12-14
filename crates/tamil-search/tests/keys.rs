@@ -166,6 +166,18 @@ fn song_over_65536_bytes_is_input_too_large() {
 }
 
 #[test]
+fn song_of_65537_bytes_is_input_too_large() {
+    // Exactly one byte over the C1 limit.
+    let line = "a".repeat(4096);
+    let mut lines: Vec<&str> = std::iter::repeat_n(line.as_str(), 16).collect();
+    lines.push("a");
+    assert_eq!(
+        song_terms(&lines, V1),
+        Err(AnalysisError::InputTooLarge { bytes: 65537 })
+    );
+}
+
+#[test]
 fn song_limit_counts_original_bytes_not_normalized() {
     // 16 lines of 682 × (த + ZWJ) = 4092 bytes each, 65472 in all, plus one
     // of 66 bytes: 65538 original bytes. Normalized, it is about half.

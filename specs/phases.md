@@ -84,14 +84,14 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T1.3 | Tokens and span conversion | A | Opus 5.5 | T1.2 | ✅ | W3, review fix (Token Deserialize) by orchestrator |
 | T1.4 | Independent Unicode fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W1, advisor APPROVE; CR-9 |
 | T1.5 | Fixture runner, property tests, fuzz | A | Opus 5.5 | T1.3, T1.4 | ✅ | W4, review APPROVE; units check and fuzz .gitignore by orchestrator |
-| T2.1 | WASM binding: analysis exports | D | Opus 5.5 | T1.3 | ⬜ | |
+| T2.1 | WASM binding: analysis exports | D | Opus 5.5 | T1.3 | 🟦 | W5 (after G1 GO) |
 | T2.2 | Native/WASM parity harness (Unicode functions) | D | Opus 5.5 | T2.1, T1.5 | ⬜ | |
 | T2.3 | Next.js Node route smoke test | D | Opus 5.5 | T2.1 | ⬜ | |
 | T3.0 | Independent key and query fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W2, advisor APPROVE (162 cases, 0 mismatches) |
 | T3.1 | `compact_ascii` (with index) | A | Opus 5.5 | T1.3 | ✅ | W4, review APPROVE; serde_json fixture parsing by orchestrator |
 | T3.2 | `roman_key` (with provenance) | A | Opus 5.5 | T1.3 | ✅ | W4, review APPROVE; precedence test by orchestrator |
 | T3.3 | `roman_skeleton` (with provenance) | A | Opus 5.5 | T0.1 | ✅ | W2 (early), review APPROVE; CR-8 |
-| T3.5 | Document keys, song terms, `TermStats` | A | Opus 5.5 | T3.0, T3.1, T3.2, T3.3 | ⬜ | |
+| T3.5 | Document keys, song terms, `TermStats` | A | Opus 5.5 | T3.0, T3.1, T3.2, T3.3 | 🟦 | W5 (after G1 GO) |
 | T3.4 | Query plan and bounded variants | A | Opus 5.5 | T3.5, T3.0 | ⬜ | |
 | T3.6 | Verified tiers and letter alignment | A | Opus 5.5 | T3.4 | ⬜ | |
 | T3.7 | WASM search exports and parity | D | Opus 5.5 | T3.6, T2.2 | ⬜ | |

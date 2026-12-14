@@ -264,3 +264,46 @@ proptest! {
         prop_assert!(!has_sha);
     }
 }
+
+// ---- CR-9: only the listed spaces are replaced, collapsed and trimmed ----
+
+/// `White_Space` scalars that C2 step 6 does not list (CR-9).
+const UNLISTED_WHITE_SPACE: [char; 6] = [
+    '\u{000B}', '\u{000C}', '\u{0085}', '\u{1680}', '\u{2028}', '\u{2029}',
+];
+
+#[test]
+fn unlisted_white_space_is_kept_at_edges_with_own_provenance() {
+    for c in UNLISTED_WHITE_SPACE {
+        let s = c.to_string();
+        let n = normalize(&s, V1);
+        assert_eq!(n.text, s, "U+{:04X} alone", c as u32);
+        assert_eq!(n.map.to_original_range(0..s.len()), 0..s.len());
+    }
+}
+
+#[test]
+fn unlisted_white_space_is_not_collapsed() {
+    for c in UNLISTED_WHITE_SPACE {
+        let s = format!("{c}{c}");
+        assert_eq!(normalize(&s, V1).text, s, "U+{:04X} twice", c as u32);
+    }
+}
+
+#[test]
+fn trim_stops_at_unlisted_white_space() {
+    // Bytes: ' ' 0..1, U+2028 1..4, ' ' 4..5. Only the U+0020s are trimmed.
+    let n = normalize(" \u{2028} ", V1);
+    assert_eq!(n.text, "\u{2028}");
+    assert_eq!(n.map.to_original_range(0..3), 1..4);
+}
+
+#[test]
+fn unlisted_white_space_breaks_space_runs() {
+    // Bytes: a 0..1, \t 1..2, U+2029 2..5, \n 5..6, ' ' 6..7, b 7..8.
+    let n = normalize("a\t\u{2029}\n b", V1);
+    assert_eq!(n.text, "a \u{2029} b");
+    assert_eq!(n.map.to_original_range(1..2), 1..2);
+    assert_eq!(n.map.to_original_range(2..5), 2..5);
+    assert_eq!(n.map.to_original_range(5..6), 5..7);
+}

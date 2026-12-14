@@ -6,6 +6,7 @@ use unicode_properties::GeneralCategory::DecimalNumber;
 use unicode_properties::GeneralCategoryGroup::{Number, Punctuation, Symbol};
 use unicode_properties::UnicodeGeneralCategory;
 
+use crate::inventory::{AYTHAM, is_consonant, is_independent_vowel, is_sign_or_pulli};
 use crate::{RulesVersion, Script, normalize};
 
 /// One letter or one other scalar, with its byte range in the normalized text.
@@ -27,15 +28,6 @@ pub enum UnitKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Diagnostic {
     StrayMark { byte_offset: usize },
-}
-
-// Exact C5 inventory. In particular, C2 has already folded ஶ to ஸ.
-fn is_consonant(c: char) -> bool {
-    "கஙசஞடணதநபமயரலவழளறனஜஷஸஹ".contains(c)
-}
-
-fn is_sign_or_pulli(c: char) -> bool {
-    matches!(c, '\u{0BBE}'..='\u{0BC2}' | '\u{0BC6}'..='\u{0BC8}' | '\u{0BCA}'..='\u{0BCD}')
 }
 
 /// Script of a scalar left after matching letters and stray Tamil marks.
@@ -81,9 +73,7 @@ pub(crate) fn units(text: &str) -> impl Iterator<Item = Unit> {
                 }
                 (UnitKind::Letter, Script::Tamil)
             }
-            'ஃ' | 'அ'..='ஊ' | 'எ'..='ஐ' | 'ஒ'..='ஔ' => {
-                (UnitKind::Letter, Script::Tamil)
-            }
+            _ if c == AYTHAM || is_independent_vowel(c) => (UnitKind::Letter, Script::Tamil),
             _ if is_sign_or_pulli(c) || c == '\u{0BD7}' => (UnitKind::Other, Script::Tamil),
             _ => (UnitKind::Other, other_script(c)),
         };

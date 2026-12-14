@@ -20,3 +20,26 @@ fn script_serializes_snake_case() {
         "\"tamil_digit\""
     );
 }
+
+#[test]
+fn errors_serialize_to_c12_wire_shape() {
+    let cases = [
+        (AnalysisError::EmptyQuery, r#"{"code":"EmptyQuery"}"#),
+        (
+            AnalysisError::QueryTooLong { scalars: 201 },
+            r#"{"code":"QueryTooLong","scalars":201}"#,
+        ),
+        (
+            AnalysisError::InputTooLarge { bytes: 4097 },
+            r#"{"code":"InputTooLarge","bytes":4097}"#,
+        ),
+        (
+            AnalysisError::UnknownRulesVersion { version: 2 },
+            r#"{"code":"UnknownRulesVersion","version":2}"#,
+        ),
+        (AnalysisError::StatsInvalid, r#"{"code":"StatsInvalid"}"#),
+    ];
+    for (err, want) in cases {
+        assert_eq!(serde_json::to_string(&err).unwrap(), want);
+    }
+}

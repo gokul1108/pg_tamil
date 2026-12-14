@@ -106,6 +106,16 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.1
       - run: pnpm install --frozen-lockfile
+      # The app traces bindings/wasm/pkg (not committed), so build the WASM first,
+      # then the production app: test:e2e runs against `next start` (T2.3, G2).
+      - run: wasm-pack build bindings/wasm --target nodejs --release
       - run: pnpm --filter @pg-tamil/app exec playwright install --with-deps chromium
+      - run: pnpm --filter @pg-tamil/app build
       - run: pnpm --filter @pg-tamil/app test:e2e

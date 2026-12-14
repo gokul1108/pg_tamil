@@ -52,10 +52,14 @@ fn c6_golden_rows() {
 // Context rows: one positive and one negative case each.
 // ---------------------------------------------------------------------------
 
-/// Row 1: க, either half of a geminate → `k` (row 3 would give `g`).
+/// Row 1: க, either half of a geminate → `k`. Row 3 can never match a
+/// geminate half (the first carries pulli, the second follows a pulli), so
+/// precedence is shown against row 2: in `அங்க்க` the first க் follows ங்.
 #[test]
 fn context_1_ka() {
     check("அக்கா", "akkaa");
+    // Precedence: row 1 beats row 2 (which would give `g`).
+    check("அங்க்க", "ankka");
     // Negative: a single intervocalic க is not a geminate; row 3 gives `g`.
     check("அகா", "agaa");
 }

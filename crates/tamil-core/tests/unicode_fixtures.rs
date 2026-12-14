@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use tamil_core::{Diagnostic, RulesVersion, letters, normalize, tamil_letters, tokenize};
+use tamil_core::{Diagnostic, RulesVersion, UnitKind, letters, normalize, tamil_letters, tokenize};
 
 const V1: RulesVersion = RulesVersion::V1;
 
@@ -124,7 +124,18 @@ fn check_letters(c: &LettersCase) -> Failures {
     if got != c.letters {
         f.push(format!("letters: got {got:?}, expected {:?}", c.letters));
     }
-    let (_, diagnostics) = letters(&c.input);
+    let (units, diagnostics) = letters(&c.input);
+    let unit_letters: Vec<&str> = units
+        .iter()
+        .filter(|u| u.kind == UnitKind::Letter)
+        .map(|u| &c.input[u.range.clone()])
+        .collect();
+    if unit_letters != c.letters {
+        f.push(format!(
+            "letters() units: got {unit_letters:?}, expected {:?}",
+            c.letters
+        ));
+    }
     let expected: Vec<Diagnostic> = c
         .diagnostics
         .iter()

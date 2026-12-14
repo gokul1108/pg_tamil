@@ -201,6 +201,15 @@ Append one section per change request, using the format in `orchestration.md` §
 - The C17 example label is unchanged and stays valid.
 - **Applied.** 13 December 2026, to the specs.
 
+## Oracle note · elision join not normalized before romanization (14 December 2026)
+
+- **Found by.** GPT 6.3 Astra, reviewing T3.4.
+- **What.** For the query `கு எா`, the elision join gives `கெ` followed by a stray U+0BBE.
+  - `keys_oracle.py` reports the joined token as text `கொ` and compact `ko`, but skeleton `ke`. It romanizes the joined text before NFC.
+  - C8 says variant token text is "Tamil normalized", and that the skeleton is `roman_skeleton(roman_key(text))`. By the contract the skeleton is `ko`.
+- **Ruling.** The contract wins, as the test-author brief (`orchestration.md` §7.3) says. T3.4 C2-normalizes the joined elision token before deriving its keys, and its test `elision_join_is_normalized_before_keys` pins `ko`. No golden value or interface changes, and no fixture covers this case.
+- **Follow-up.** The advisor confirms this at G3, together with CR-8. The oracle is frozen and is not edited.
+
 ## Owner directive · Review budget (12 December 2026)
 
 The project owner asked for fewer reviews. Until the owner says otherwise, this overrides `orchestration.md` §3 rule 4 and §6–§9 where they differ:

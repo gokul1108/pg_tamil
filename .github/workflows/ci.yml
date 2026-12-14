@@ -51,6 +51,10 @@ jobs:
         with:
           tool: wasm-pack@0.15.1
       - run: pnpm install --frozen-lockfile
+      # Q.4: the held-out test file matches test.sha256 (once Q.6 freezes it),
+      # and no non-allowlisted source names it.
+      - name: labels-frozen
+        run: pnpm labels:freeze-check
       - run: wasm-pack build bindings/wasm --target nodejs --release
       - run: pnpm -r --filter "!@pg-tamil/sql" test
 

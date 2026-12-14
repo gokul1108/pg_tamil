@@ -112,6 +112,9 @@ importers:
 
   examples/thiruppugazh/app:
     dependencies:
+      '@pg-tamil/wasm':
+        specifier: workspace:*
+        version: link:../../../bindings/wasm
       next:
         specifier: 'catalog:'
         version: 16.5.1(@playwright/test@1.66.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

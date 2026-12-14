@@ -26,18 +26,58 @@ fn is_mark(c: char) -> bool {
     )
 }
 
-/// The byte ranges of the `ஸ்ரீ` and `க்ஷ` letters (C3) of `text`.
-fn conjunct_ranges(text: &str) -> Vec<Range<usize>> {
-    letters(text)
-        .0
-        .into_iter()
+/// The byte ranges of the `ஸ்ரீ` and `க்ஷ` letters among the C3 `units` of
+/// `text`, in order.
+fn conjuncts_of(text: &str, units: &[tamil_core::Unit]) -> Vec<Range<usize>> {
+    units
+        .iter()
         .filter(|u| u.kind == UnitKind::Letter)
         .filter(|u| {
             text.get(u.range.clone())
                 .is_some_and(|s| s.starts_with(SRI) || s.starts_with(KSHA))
         })
-        .map(|u| u.range)
+        .map(|u| u.range.clone())
         .collect()
+}
+
+/// The byte ranges of the `ஸ்ரீ` and `க்ஷ` letters (C3) of `text`.
+fn conjunct_ranges(text: &str) -> Vec<Range<usize>> {
+    conjuncts_of(text, &letters(text).0)
+}
+
+/// Every start of `pattern` in `text`, overlapping ones included, in order:
+/// one Knuth–Morris–Pratt pass, O(len(text) + len(pattern)). Both are valid
+/// UTF-8, so every byte match starts and ends on char boundaries.
+fn occurrences<'a>(text: &'a [u8], pattern: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
+    // fail[i]: length of the longest proper border of pattern[..=i].
+    let mut fail = vec![0usize; pattern.len()];
+    let mut k = 0;
+    for i in 1..pattern.len() {
+        while k > 0 && pattern[i] != pattern[k] {
+            k = fail[k - 1];
+        }
+        if pattern[i] == pattern[k] {
+            k += 1;
+        }
+        fail[i] = k;
+    }
+    let mut matched = 0;
+    text.iter().enumerate().filter_map(move |(i, &byte)| {
+        if pattern.is_empty() {
+            return None;
+        }
+        while matched > 0 && byte != pattern[matched] {
+            matched = fail[matched - 1];
+        }
+        if byte == pattern[matched] {
+            matched += 1;
+        }
+        if matched == pattern.len() {
+            matched = fail[matched - 1];
+            return Some(i + 1 - pattern.len());
+        }
+        None
+    })
 }
 
 /// Whether `[a, b)` of `text` is letter-aligned (C10).
@@ -59,30 +99,17 @@ fn is_aligned(text: &str, conjuncts: &[Range<usize>], a: usize, b: usize) -> boo
 /// The leftmost letter-aligned occurrence of `pattern` in `text`, scanning
 /// every occurrence (overlapping ones included). An empty pattern never hits.
 fn find_aligned(text: &str, conjuncts: &[Range<usize>], pattern: &str) -> Option<Range<usize>> {
-    if pattern.is_empty() {
-        return None;
-    }
-    let mut from = 0;
-    loop {
-        let start = from + text.get(from..)?.find(pattern)?;
-        let end = start + pattern.len();
-        if is_aligned(text, conjuncts, start, end) {
-            return Some(start..end);
-        }
-        // Resume one scalar later, so overlapping occurrences are seen.
-        from = start + text.get(start..)?.chars().next()?.len_utf8();
-    }
+    occurrences(text.as_bytes(), pattern.as_bytes())
+        .map(|start| start..start + pattern.len())
+        .find(|r| is_aligned(text, conjuncts, r.start, r.end))
 }
 
 /// The leftmost occurrence of `pattern` in `code` that starts and ends on
 /// `CodeUnit` boundaries, as the indices of its first and last code units.
 fn find_compact(code: &str, units: &[CodeUnit], pattern: &str) -> Option<(usize, usize)> {
-    if pattern.is_empty() {
-        return None;
-    }
-    units.iter().enumerate().find_map(|(first, unit)| {
-        let start = unit.code.start;
-        if !code.get(start..)?.starts_with(pattern) {
+    occurrences(code.as_bytes(), pattern.as_bytes()).find_map(|start| {
+        let first = units.partition_point(|u| u.code.start < start);
+        if units.get(first)?.code.start != start {
             return None;
         }
         let end = start + pattern.len();
@@ -91,46 +118,41 @@ fn find_compact(code: &str, units: &[CodeUnit], pattern: &str) -> Option<(usize,
     })
 }
 
-/// The line, normalized, with what compact matching needs.
+/// The line, normalized, with what compact matching needs. The compact key
+/// is computed only when a compact tier is reached.
 struct NormalizedLine {
     normalized: tamil_core::Normalized,
     conjuncts: Vec<Range<usize>>,
     unit_ranges: Vec<Range<usize>>,
-    code: String,
-    code_units: Vec<CodeUnit>,
+    compact: std::cell::OnceCell<(String, Vec<CodeUnit>)>,
 }
 
 impl NormalizedLine {
     fn new(original_line: &str, v: RulesVersion) -> Self {
         let normalized = normalize(original_line, v);
-        let unit_ranges = letters(&normalized.text)
-            .0
-            .into_iter()
-            .map(|u| u.range)
-            .collect();
-        let conjuncts = conjunct_ranges(&normalized.text);
-        let (code, code_units) = compact_ascii_indexed(&normalized.text);
+        let units = letters(&normalized.text).0;
+        let conjuncts = conjuncts_of(&normalized.text, &units);
+        let unit_ranges = units.into_iter().map(|u| u.range).collect();
         NormalizedLine {
             normalized,
             conjuncts,
             unit_ranges,
-            code,
-            code_units,
+            compact: std::cell::OnceCell::new(),
         }
     }
 
     /// A compact hit, mapped code units → C3 units → normalized bytes →
     /// original bytes (C2 `to_original_range`).
     fn compact_span(&self, pattern: &str) -> Option<ByteSpan> {
-        let (first, last) = find_compact(&self.code, &self.code_units, pattern)?;
+        let (code, code_units) = self
+            .compact
+            .get_or_init(|| compact_ascii_indexed(&self.normalized.text));
+        let (first, last) = find_compact(code, code_units, pattern)?;
         let start = self
             .unit_ranges
-            .get(self.code_units.get(first)?.unit_index)?
+            .get(code_units.get(first)?.unit_index)?
             .start;
-        let end = self
-            .unit_ranges
-            .get(self.code_units.get(last)?.unit_index)?
-            .end;
+        let end = self.unit_ranges.get(code_units.get(last)?.unit_index)?.end;
         Some(self.normalized.map.to_original_range(start..end).into())
     }
 }

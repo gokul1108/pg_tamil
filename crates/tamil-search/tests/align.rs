@@ -364,3 +364,26 @@ fn every_conjunct_interior_is_skipped() {
     assert_eq!(v.tier, Tier::ExactOriginal);
     assert_eq!(v.spans, [line.len() - 3..line.len()]);
 }
+
+/// C10: an occurrence may not end before U+0BD7. `க\u{0BD7} க`: the first `க`
+/// is followed by U+0BD7 and is skipped; the second, at [7,10), is aligned.
+#[test]
+fn au_length_mark_blocks_alignment() {
+    let v = verify(&plan("க"), "க\u{0BD7} க").unwrap();
+    assert_eq!(v.tier, Tier::ExactOriginal);
+    assert_eq!(v.spans, [7..10]);
+    // `கெள\u{0BD7}` normalizes to `கௌ\u{0BD7}` (CR-9: U+0BD7 does not block
+    // the bare-ள fold); `கௌ` there ends before U+0BD7, so not ExactNormalized.
+    let tier = verify(&plan("கௌ"), "கெள\u{0BD7}").map(|v| v.tier);
+    assert_ne!(tier, Some(Tier::ExactNormalized));
+}
+
+/// Overlapping candidates: `தமி` repeated, then `தம`; only the final `தம`
+/// is aligned (every earlier one is followed by `ி`).
+#[test]
+fn overlapping_unaligned_occurrences_are_all_skipped() {
+    let line = format!("{}தம", "தமி".repeat(500));
+    let v = verify(&plan("தம"), &line).unwrap();
+    assert_eq!(v.tier, Tier::ExactOriginal);
+    assert_eq!(v.spans, [line.len() - 6..line.len()]);
+}

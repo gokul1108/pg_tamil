@@ -3,7 +3,12 @@
 use core::fmt;
 
 /// Every error a public analysis function can return (C12).
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Serializes to the C12 wire shape shared by every adapter: the PascalCase
+/// variant name under `code`, then the variant's snake_case fields, for
+/// example `{"code":"QueryTooLong","scalars":201}`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "code")]
 pub enum AnalysisError {
     /// No searchable Tamil or Latin token after normalization (C1).
     EmptyQuery,

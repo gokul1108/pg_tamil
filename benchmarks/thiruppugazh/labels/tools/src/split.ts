@@ -200,7 +200,12 @@ export type SplitFileOptions = { edition: string; seed?: number; outDir?: string
  * `test.sha256` (sha256sum format) and `split.json` (the chosen seed and the
  * summary) to `outDir`. Refuses to overwrite an existing split.
  */
-export async function splitFile(input: string, { edition, seed, outDir = DEFAULT_LABELS_DIR }: SplitFileOptions): Promise<SplitSummary> {
+export async function splitFile(input: string, { edition, seed = FIRST_SEED, outDir = DEFAULT_LABELS_DIR }: SplitFileOptions): Promise<SplitSummary> {
+  // Q.4 fixes the search window at 42..141, so the frozen split is the first
+  // qualifying seed from 42 and cannot be chosen by moving the start.
+  if (seed !== FIRST_SEED) {
+    throw new Error(`the split seed search always starts at ${FIRST_SEED}; got --seed ${seed}`);
+  }
   const devPath = labelsPath('dev', outDir);
   const testPath = labelsPath('test', outDir);
   const shaPath = join(outDir, 'test.sha256');
@@ -249,8 +254,10 @@ if (import.meta.main) {
     if (positionals.length !== 1 || !values.edition) {
       throw new Error('Usage: pnpm labels:split <working.jsonl> --edition <dir> [--seed 42] [--out <labels dir>]');
     }
-    if (values.seed !== undefined && !/^\d{1,9}$/.test(values.seed)) throw new Error('--seed must be a non-negative integer');
-    const seed = values.seed === undefined ? FIRST_SEED : Number(values.seed);
+    if (values.seed !== undefined && values.seed !== String(FIRST_SEED)) {
+      throw new Error(`--seed must be ${FIRST_SEED}: the seed search always runs ${FIRST_SEED}..${FIRST_SEED + SEED_ATTEMPTS - 1}`);
+    }
+    const seed = FIRST_SEED;
     const summary = await splitFile(positionals[0]!, { edition: values.edition, seed, outDir: values.out });
     console.log(JSON.stringify(summary, null, 2));
   } catch (error) {

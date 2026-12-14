@@ -183,3 +183,18 @@ test('labels:split writes dev.jsonl, test.jsonl, test.sha256 and the chosen seed
   const other = await writeEdition(join(dir, 'small'), songNumbers(5));
   await expect(splitFile(input, { edition: other, outDir: out })).rejects.toThrow(/song_number/);
 });
+
+test('the freeze-producing split always starts the seed search at 42', async () => {
+  const labels = ample();
+  const edition = await writeEdition(join(dir, 'edition'), songNumbers(60));
+  const input = join(dir, 'working.jsonl');
+  await writeFile(input, jsonl(labels));
+  const out = join(dir, 'labels');
+  // Q.4: seeds are tried from 42 up to 141; a caller cannot move the window.
+  for (const seed of [0, 41, 43, 51, 142]) {
+    await expect(splitFile(input, { edition, seed, outDir: out })).rejects.toThrow(/seed/);
+  }
+  const summary = await splitFile(input, { edition, seed: 42, outDir: out });
+  expect(summary.first_seed).toBe(42);
+  expect(summary.last_seed).toBe(141);
+});

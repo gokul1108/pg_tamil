@@ -1,10 +1,9 @@
-import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests run against a production build: `pnpm build`, then `pnpm test:e2e`.
-// The server is attached only once a build exists, so an empty suite passes before T2.3.
+// The web server is `next start`, which refuses to run without a build, and an existing
+// server is never reused, so a `next dev` server on the port cannot stand in for it.
 const port = 3100;
-const hasBuild = existsSync(new URL('./.next/BUILD_ID', import.meta.url));
 
 export default defineConfig({
   testDir: './tests',
@@ -17,12 +16,10 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  ...(hasBuild && {
-    webServer: {
-      command: 'pnpm start',
-      url: `http://localhost:${port}`,
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
-  }),
+  webServer: {
+    command: 'pnpm start',
+    url: `http://localhost:${port}`,
+    reuseExistingServer: false,
+    timeout: 120_000,
+  },
 });

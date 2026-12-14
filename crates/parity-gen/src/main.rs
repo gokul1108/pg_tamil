@@ -64,12 +64,35 @@ fn main() -> ExitCode {
     }
 }
 
+/// The real path of `p`: `..` is refused, the deepest existing ancestor is
+/// canonicalized (resolving symlinks) and the rest is appended, so `p` need
+/// not exist yet.
+fn real_path(p: &Path) -> Result<std::path::PathBuf, String> {
+    if p.components().any(|c| c == std::path::Component::ParentDir) {
+        return Err(format!("refusing path {}: it contains ..", p.display()));
+    }
+    let abs = std::path::absolute(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let mut base = abs.as_path();
+    let mut rest = Vec::new();
+    while !base.exists() {
+        let (Some(parent), Some(name)) = (base.parent(), base.file_name()) else {
+            break;
+        };
+        rest.push(name.to_owned());
+        base = parent;
+    }
+    let mut real = fs::canonicalize(base).map_err(|e| format!("{}: {e}", base.display()))?;
+    real.extend(rest.iter().rev());
+    Ok(real)
+}
+
 /// Refuses an output directory that is not generated output: it must lie
 /// under a `target` directory and must neither contain nor sit inside the
-/// fixtures root, because [`run`] deletes it recursively.
+/// fixtures root, because [`run`] deletes it recursively. Both paths are
+/// compared as real paths, so `..` and symlinked parents cannot hide an
+/// overlap.
 fn check_out_dir(fixtures: &Path, out: &Path) -> Result<(), String> {
-    let abs = |p: &Path| std::path::absolute(p).map_err(|e| format!("{}: {e}", p.display()));
-    let (fixtures_abs, out_abs) = (abs(fixtures)?, abs(out)?);
+    let (fixtures_abs, out_abs) = (real_path(fixtures)?, real_path(out)?);
     if out_abs.starts_with(&fixtures_abs) || fixtures_abs.starts_with(&out_abs) {
         return Err(format!(
             "refusing out dir {}: it overlaps the fixtures root {}",
@@ -295,6 +318,22 @@ mod tests {
         assert!(check_out_dir(Path::new("target/fx"), Path::new("target")).is_err());
         assert!(check_out_dir(f, Path::new("out/parity")).is_err());
         assert!(check_out_dir(f, Path::new("target/parity/native")).is_ok());
+        assert!(check_out_dir(f, Path::new("target/../fixtures")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn out_dir_symlinked_into_fixtures_is_refused() {
+        let root = std::env::temp_dir().join(format!("parity-gen-guard-{}", std::process::id()));
+        let fixtures = root.join("fixtures");
+        let target = root.join("target");
+        fs::create_dir_all(&fixtures).unwrap();
+        fs::create_dir_all(&target).unwrap();
+        // target/link -> fixtures: an out dir under it is really inside fixtures.
+        std::os::unix::fs::symlink(&fixtures, target.join("link")).unwrap();
+        let verdict = check_out_dir(&fixtures, &target.join("link").join("out"));
+        fs::remove_dir_all(&root).unwrap();
+        assert!(verdict.is_err());
     }
 
     #[test]

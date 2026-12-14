@@ -93,7 +93,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T3.3 | `roman_skeleton` (with provenance) | A | Opus 5.5 | T0.1 | ✅ | W2 (early), review APPROVE; CR-8 |
 | T3.5 | Document keys, song terms, `TermStats` | A | Opus 5.5 | T3.0, T3.1, T3.2, T3.3 | ✅ | W5; Gemini APPROVE, Astra CHANGES; native JSON and boundary test by orchestrator |
 | T3.4 | Query plan and bounded variants | A | Opus 5.5 | T3.5, T3.0 | ✅ | W6; Gemini APPROVE, Astra CHANGES (elision join normalized by orchestrator) |
-| T3.6 | Verified tiers and letter alignment | A | Opus 5.5 | T3.4 | ⬜ | |
+| T3.6 | Verified tiers and letter alignment | A | Opus 5.5 | T3.4 | 🟦 | W7 |
 | T3.7 | WASM search exports and parity | D | Opus 5.5 | T3.6, T2.2 | ⬜ | |
 | T4.0 | Independent ranking fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W3, advisor APPROVE (46 cases, 0 mismatches) |
 | T4.1a | Rules registration, song write, term statistics | B | Opus 5.5 | T3.7, T0.3 | ⬜ | |
@@ -113,7 +113,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | Q.1 | Recruit readers, collect spellings | — | Project owner | H0 | ⬜ | |
 | Q.2 | Label tooling: validation and CSV import | C | Opus 5.5 | T0.4, T0.3 | ✅ | GPT 6.3 Astra (owner), review fixes by orchestrator |
 | Q.3 | Label tooling: double review and κ | C | Opus 5.5 | Q.2 | ✅ | review APPROVE, minors fixed by orchestrator |
-| Q.4 | Label tooling: song-family split and freeze check | C | Opus 5.5 | Q.3 | ⬜ | |
+| Q.4 | Label tooling: song-family split and freeze check | C | Opus 5.5 | Q.3 | 🟦 | W7 |
 | Q.5 | Label data: import and double review | — | Project owner + orchestrator | Q.1, Q.3, T0.3 | ⬜ | |
 | Q.6 | Label data: split and test freeze (step 1, before T4.5); alias freeze (steps 2–3, after T5.2, before any `--final` run) | — | Orchestrator, with owner approval | Q.5, Q.4 | ⬜ | |
 | T6.1 | pgrx extension functions | E | Opus 5.5 | G4 = GO | ⬜ | |

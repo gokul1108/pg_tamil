@@ -8,3 +8,10 @@ pub use compact::{CodeUnit, compact_ascii, compact_ascii_indexed};
 pub use roman::{roman_key, roman_key_indexed};
 pub use skeleton::{roman_skeleton, roman_skeleton_indexed};
 pub use tamil_core::RulesVersion;
+
+mod keys;
+mod stats;
+
+pub use keys::{LineKeys, line_keys, song_terms};
+pub use stats::TermStats;
+pub use tamil_core::AnalysisError;

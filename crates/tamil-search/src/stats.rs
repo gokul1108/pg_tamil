@@ -1,0 +1,85 @@
+//! Term statistics (C10).
+
+use std::collections::BTreeMap;
+
+use tamil_core::{AnalysisError, RulesVersion, normalize};
+
+use crate::{roman_key, roman_skeleton};
+
+/// The idf of a term absent from the statistics, or of any term when N = 0.
+const IDF_MAX_BP: u64 = 10_000;
+
+/// Song-level document frequencies keyed by term skeleton (C10).
+///
+/// Holds N (the song count) and, for each distinct skeleton, the largest df
+/// among the terms that share it. All arithmetic is integer (`u64`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TermStats {
+    song_count: u32,
+    max_df_by_skeleton: BTreeMap<String, u32>,
+}
+
+impl TermStats {
+    /// Statistics with N = 0: every idf is 10000 and nothing is ubiquitous.
+    pub fn empty() -> Self {
+        TermStats {
+            song_count: 0,
+            max_df_by_skeleton: BTreeMap::new(),
+        }
+    }
+
+    /// Builds statistics from N and `(term, df)` pairs (C10).
+    ///
+    /// Each term is normalized (C2) and keyed by
+    /// `roman_skeleton(roman_key(term))`. Returns `StatsInvalid` when any df
+    /// is 0 or exceeds N. Never panics.
+    pub fn new(song_count: u32, terms: Vec<(String, u32)>) -> Result<Self, AnalysisError> {
+        let mut max_df_by_skeleton: BTreeMap<String, u32> = BTreeMap::new();
+        for (term, df) in terms {
+            if df == 0 || df > song_count {
+                return Err(AnalysisError::StatsInvalid);
+            }
+            let normalized = normalize(&term, RulesVersion::V1).text;
+            let skeleton = roman_skeleton(&roman_key(&normalized));
+            let entry = max_df_by_skeleton.entry(skeleton).or_insert(df);
+            *entry = (*entry).max(df);
+        }
+        Ok(TermStats {
+            song_count,
+            max_df_by_skeleton,
+        })
+    }
+
+    /// N, the number of songs the statistics describe.
+    pub fn song_count(&self) -> u32 {
+        self.song_count
+    }
+
+    /// `10000 * (N - df) / N`, truncated, where df is the largest df among
+    /// terms with this skeleton. 10000 when no term matches or N = 0.
+    pub fn idf_bp(&self, token_skeleton: &str) -> u16 {
+        let n = u64::from(self.song_count);
+        let bp = match self.df(token_skeleton) {
+            Some(df) if n > 0 => IDF_MAX_BP * n.saturating_sub(df) / n,
+            _ => IDF_MAX_BP,
+        };
+        // bp <= 10000 because df >= 0; the fallback is unreachable.
+        u16::try_from(bp).unwrap_or(u16::MAX)
+    }
+
+    /// Whether the skeleton's term is in more than 20% of songs: `5 * df > N`.
+    /// Always false when N = 0 or no term matches.
+    pub fn df_ratio_ubiquitous(&self, token_skeleton: &str) -> bool {
+        let n = u64::from(self.song_count);
+        match self.df(token_skeleton) {
+            Some(df) if n > 0 => 5 * df > n,
+            _ => false,
+        }
+    }
+
+    fn df(&self, token_skeleton: &str) -> Option<u64> {
+        self.max_df_by_skeleton
+            .get(token_skeleton)
+            .map(|&df| u64::from(df))
+    }
+}

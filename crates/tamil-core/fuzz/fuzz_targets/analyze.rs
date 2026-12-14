@@ -6,8 +6,8 @@
 use libfuzzer_sys::fuzz_target;
 use tamil_core::span::{bytes_to_scalar1, bytes_to_utf16, utf16_to_bytes};
 use tamil_core::{
-    Diagnostic, RulesVersion, UnitKind, letters, normalize, tamil_letters, tamil_letters_only,
-    tokenize, tokenize_normalized,
+    Diagnostic, RulesVersion, Script, UnitKind, letters, normalize, tamil_letters,
+    tamil_letters_only, tokenize, tokenize_normalized,
 };
 
 fn analyze(s: &str) {
@@ -53,14 +53,16 @@ fn analyze(s: &str) {
             end = u.range.end;
         }
         assert_eq!(end, text.len());
-        for d in &diagnostics {
-            let Diagnostic::StrayMark { byte_offset } = *d;
-            assert!(
-                units
-                    .iter()
-                    .any(|u| u.range.start == byte_offset && u.kind == UnitKind::Other)
-            );
-        }
+        // One diagnostic per stray Tamil mark, in order (linear, not a
+        // rescan of every unit per diagnostic).
+        let stray: Vec<Diagnostic> = units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Other && u.script == Script::Tamil)
+            .map(|u| Diagnostic::StrayMark {
+                byte_offset: u.range.start,
+            })
+            .collect();
+        assert_eq!(diagnostics, stray);
         let _ = tamil_letters(text);
     }
     assert_eq!(tamil_letters_only(s), tamil_letters(t).concat());
@@ -84,11 +86,19 @@ fn analyze(s: &str) {
     }
 
     // Span helpers (C4).
+    // Each helper call scans a prefix, so check a bounded sample of about
+    // 256 boundaries (always the first and the end) against a running count.
     let utf16_len: usize = s.chars().map(char::len_utf16).sum();
-    for (byte, _) in s.char_indices().chain([(s.len(), ' ')]) {
-        let u = bytes_to_utf16(s, byte);
-        assert_eq!(utf16_to_bytes(s, u), Some(byte));
-        let _ = bytes_to_scalar1(s, byte);
+    let step = (s.chars().count() / 256).max(1);
+    let mut utf16 = 0;
+    for (i, (byte, c)) in s.char_indices().chain([(s.len(), '\0')]).enumerate() {
+        if i % step == 0 || byte == s.len() {
+            let u = bytes_to_utf16(s, byte);
+            assert_eq!(u, utf16, "bytes_to_utf16({byte})");
+            assert_eq!(utf16_to_bytes(s, u), Some(byte));
+            let _ = bytes_to_scalar1(s, byte);
+        }
+        utf16 += c.len_utf16();
     }
     for byte in [s.len() + 1, usize::MAX] {
         assert_eq!(bytes_to_utf16(s, byte), utf16_len);

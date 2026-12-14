@@ -15,7 +15,7 @@
 // every subdirectory they have a handler for and skip the rest.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
@@ -94,6 +94,9 @@ function jsonlLines(text: string): string[] {
   return text.split('\n').filter((l) => l !== '');
 }
 
+/** Fixture case count per handled file (`dir/file`), filled by writeWasmOutput. */
+const caseCounts = new Map<string, number>();
+
 /** Writes `target/parity/wasm`; returns the fixture subdirectories it skipped. */
 function writeWasmOutput(): string[] {
   rmSync(WASM, { recursive: true, force: true });
@@ -110,9 +113,15 @@ function writeWasmOutput(): string[] {
       skipped.push(dir);
       continue;
     }
+    const uncovered = readdirSync(join(FIXTURES, dir)).filter(
+      (f) => f.endsWith('.jsonl') && !files.some((h) => h.file === f),
+    );
+    if (uncovered.length > 0) throw new Error(`${dir}: no parity handler for ${uncovered.join(', ')}`);
     mkdirSync(join(WASM, dir), { recursive: true });
     for (const { file, run } of files) {
       const cases = jsonlLines(readFileSync(join(FIXTURES, dir, file), 'utf8'));
+      if (cases.length === 0) throw new Error(`${dir}/${file} has no cases`);
+      caseCounts.set(`${dir}/${file}`, cases.length);
       const out = cases.map((line) => canonical(run(JSON.parse(line) as Case)) + '\n').join('');
       writeFileSync(join(WASM, dir, file), out);
     }
@@ -120,23 +129,30 @@ function writeWasmOutput(): string[] {
   return skipped;
 }
 
-/** Every file under `root`, as `/`-separated paths relative to it, sorted. */
-function listFiles(root: string): string[] {
+/**
+ * Every entry under `root`, as `/`-separated paths relative to it, sorted.
+ * Directories (empty ones included) end in `/`, so a directory only one
+ * adapter produced always shows up in the comparison.
+ */
+function listEntries(root: string): string[] {
   const out: string[] = [];
   const walk = (d: string): void => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else out.push(relative(root, p).split(sep).join('/'));
+      const rel = relative(root, p).split(sep).join('/');
+      if (e.isDirectory()) {
+        out.push(`${rel}/`);
+        walk(p);
+      } else out.push(rel);
     }
   };
   walk(root);
   return out.sort(compareCodePoints);
 }
 
-/** Top-level directories of a parity tree. */
-function topDirs(files: string[]): Set<string> {
-  return new Set(files.map((f) => dirname(f).split('/')[0] ?? f));
+/** Number of lines in an output file (each line ends in LF). */
+function lineCount(buf: Buffer): number {
+  return buf.toString('utf8').split('\n').length - 1;
 }
 
 /** Describes the first line where two output files differ, or null when they are identical. */
@@ -175,21 +191,29 @@ describe('native/WASM parity', () => {
     const skipped = writeWasmOutput();
     for (const d of skipped) console.log(`parity: skipped fixtures/${d} (no handler)`);
 
-    const native = listFiles(NATIVE);
-    const wasm = listFiles(WASM);
-    const nativeDirs = topDirs(native);
-    const wasmDirs = topDirs(wasm);
-    const onlyNative = [...nativeDirs].filter((d) => !wasmDirs.has(d));
-    const onlyWasm = [...wasmDirs].filter((d) => !nativeDirs.has(d));
-    expect(onlyNative, 'directories only the native adapter produced').toEqual([]);
-    expect(onlyWasm, 'directories only the WASM adapter produced').toEqual([]);
-    expect(native, 'files produced by each adapter').toEqual(wasm);
-    expect(native.length, 'parity output files').toBeGreaterThan(0);
+    const nativeEntries = listEntries(NATIVE);
+    const wasmEntries = listEntries(WASM);
+    const onlyNative = nativeEntries.filter((e) => !wasmEntries.includes(e));
+    const onlyWasm = wasmEntries.filter((e) => !nativeEntries.includes(e));
+    expect(onlyNative, 'entries only the native adapter produced').toEqual([]);
+    expect(onlyWasm, 'entries only the WASM adapter produced').toEqual([]);
 
-    for (const rel of native) {
-      const diff = firstDifference(rel, readFileSync(join(NATIVE, rel)), readFileSync(join(WASM, rel)));
+    const files = nativeEntries.filter((e) => !e.endsWith('/'));
+    expect(files.sort(compareCodePoints), 'one output file per handled fixture file').toEqual(
+      [...caseCounts.keys()].sort(compareCodePoints),
+    );
+    let cases = 0;
+    for (const rel of files) {
+      const nativeBuf = readFileSync(join(NATIVE, rel));
+      const wasmBuf = readFileSync(join(WASM, rel));
+      const want = caseCounts.get(rel) ?? 0;
+      expect(want, `${rel}: fixture cases`).toBeGreaterThan(0);
+      expect(lineCount(nativeBuf), `${rel}: native lines`).toBe(want);
+      expect(lineCount(wasmBuf), `${rel}: WASM lines`).toBe(want);
+      const diff = firstDifference(rel, nativeBuf, wasmBuf);
       expect(diff, diff ?? '').toBeNull();
+      cases += want;
     }
-    console.log(`parity: ${native.length} files identical`);
+    console.log(`parity: ${files.length} files identical (${cases} cases)`);
   });
 });

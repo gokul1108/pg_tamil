@@ -64,9 +64,32 @@ fn main() -> ExitCode {
     }
 }
 
+/// Refuses an output directory that is not generated output: it must lie
+/// under a `target` directory and must neither contain nor sit inside the
+/// fixtures root, because [`run`] deletes it recursively.
+fn check_out_dir(fixtures: &Path, out: &Path) -> Result<(), String> {
+    let abs = |p: &Path| std::path::absolute(p).map_err(|e| format!("{}: {e}", p.display()));
+    let (fixtures_abs, out_abs) = (abs(fixtures)?, abs(out)?);
+    if out_abs.starts_with(&fixtures_abs) || fixtures_abs.starts_with(&out_abs) {
+        return Err(format!(
+            "refusing out dir {}: it overlaps the fixtures root {}",
+            out.display(),
+            fixtures.display()
+        ));
+    }
+    if !out_abs.components().any(|c| c.as_os_str() == "target") {
+        return Err(format!(
+            "refusing out dir {}: it must be under a target directory",
+            out.display()
+        ));
+    }
+    Ok(())
+}
+
 /// Writes the parity tree for `fixtures` into `out` (replacing whatever was
 /// there, so no stale file survives) and returns the number of files written.
 fn run(fixtures: &Path, out: &Path) -> Result<usize, String> {
+    check_out_dir(fixtures, out)?;
     let mut dirs = Vec::new();
     for entry in fs::read_dir(fixtures).map_err(|e| format!("{}: {e}", fixtures.display()))? {
         let entry = entry.map_err(|e| format!("{}: {e}", fixtures.display()))?;
@@ -92,6 +115,17 @@ fn run(fixtures: &Path, out: &Path) -> Result<usize, String> {
             println!("parity-gen: skipped {dir} (no handler)");
             continue;
         };
+        let src_dir = fixtures.join(dir);
+        for entry in fs::read_dir(&src_dir).map_err(|e| format!("{}: {e}", src_dir.display()))? {
+            let name = entry
+                .map_err(|e| format!("{}: {e}", src_dir.display()))?
+                .file_name()
+                .to_string_lossy()
+                .into_owned();
+            if name.ends_with(".jsonl") && !handler.files.iter().any(|(f, _)| *f == name) {
+                return Err(format!("{dir}/{name} has no parity handler"));
+            }
+        }
         let out_dir = out.join(dir);
         fs::create_dir_all(&out_dir).map_err(|e| format!("{}: {e}", out_dir.display()))?;
         for (file, case) in handler.files {
@@ -108,14 +142,20 @@ fn run(fixtures: &Path, out: &Path) -> Result<usize, String> {
 
 /// Runs every case of a JSONL fixture file and returns one canonical line per
 /// case. Lines are split on LF and empty lines are skipped, exactly as the
-/// WASM side does.
+/// WASM side does. A file with no case is an error, so parity can never pass
+/// on empty output.
 fn render_file(text: &str, case: CaseFn) -> Result<String, String> {
     let mut body = String::new();
+    let mut cases = 0;
     for (i, line) in text.split('\n').filter(|l| !l.is_empty()).enumerate() {
         let c: Value = serde_json::from_str(line).map_err(|e| format!("case {}: {e}", i + 1))?;
         let result = case(&c).map_err(|e| format!("case {}: {e}", case_id(&c)))?;
         canonical(&result, &mut body)?;
         body.push('\n');
+        cases += 1;
+    }
+    if cases == 0 {
+        return Err("fixture file has no cases".to_owned());
     }
     Ok(body)
 }
@@ -246,6 +286,22 @@ fn canonical(v: &Value, out: &mut String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn out_dir_must_not_overlap_fixtures() {
+        let f = Path::new("fixtures");
+        assert!(check_out_dir(f, Path::new("fixtures")).is_err());
+        assert!(check_out_dir(f, Path::new("fixtures/target/x")).is_err());
+        assert!(check_out_dir(Path::new("target/fx"), Path::new("target")).is_err());
+        assert!(check_out_dir(f, Path::new("out/parity")).is_err());
+        assert!(check_out_dir(f, Path::new("target/parity/native")).is_ok());
+    }
+
+    #[test]
+    fn empty_fixture_file_is_an_error() {
+        assert!(render_file("", normalize_case).is_err());
+        assert!(render_file("\n\n", normalize_case).is_err());
+    }
 
     fn canon(v: &Value) -> Result<String, String> {
         let mut s = String::new();

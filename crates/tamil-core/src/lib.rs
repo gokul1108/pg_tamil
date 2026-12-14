@@ -3,6 +3,7 @@
 //! No public function in this crate panics on any `&str` input (C12).
 
 mod error;
+mod inventory;
 mod letters;
 mod normalize;
 mod offset_map;

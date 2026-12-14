@@ -59,8 +59,8 @@ function isEvaluationPath(path: string): boolean {
 }
 
 /**
- * Validates a label file against C17, CR-10 and the given edition. Files named
- * dev.jsonl or test.jsonl (also through a symlink) must hold only
+ * Validates a label file against C17, CR-10 and the given edition. The dev
+ * file and the held-out test file (also through a symlink) must hold only
  * evaluation-eligible labels; working files may hold any review state.
  */
 export async function validateFile(path: string, editionDir: string): Promise<Label[]> {

@@ -4,8 +4,12 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
+  "exports": {
+    ".": "./ts/index.ts"
+  },
   "scripts": {
     "build": "wasm-pack build --target nodejs --release",
+    "pretest": "wasm-pack build --target nodejs --release",
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {

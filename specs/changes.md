@@ -210,6 +210,15 @@ The project owner asked for fewer reviews. Until the owner says otherwise, this 
 - **The advisor is called only at gates** (G0–G8) and for the fixture-set reviews (T1.4, T3.0, T4.0). Small clarifying CRs are applied by the orchestrator and checked at the next gate. A CR that changes a golden value or an interface still goes to the advisor.
 - **Whole-lane reviews before G1, G3 and G5 stay**, as part of those gates.
 
+## Owner directive · Second reviewer (14 December 2026)
+
+The project owner asked to use GPT 6.3 Astra for review as well as advice. This amends the review-budget directive above:
+
+- **Two independent reviews per task, one round.** A fresh Gemini 4 Neon run and a fresh GPT 6.3 Astra run (`reasoningEffort: high`, role `review`) review each task in parallel, with the same brief. The orchestrator merges their findings, fixes them itself and re-runs verify. There is still no second review round.
+- **Whole-lane gate reviews** (G1, G3, G5) also get one run from each model.
+- **The advisor stays GPT 6.3 Astra** at gates (`xhigh`) and for fixture-set reviews (`high`). The advisor run is always separate from the Astra review run, and never sees the reviewer's thread.
+- **Independence rule kept.** A test author's fixtures are still reviewed only by the advisor.
+
 ## Gate A1 · Spec freeze: GO
 
 - **Date.** 12 December 2026.

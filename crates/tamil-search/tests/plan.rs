@@ -293,6 +293,25 @@ fn elision_variant_token_covers_both_sources() {
     assert_eq!(tokens[0].source_tokens, 0..2);
 }
 
+/// C8: variant token text is Tamil normalized. Joining `கு` and `எா` puts
+/// U+0BC6 (from எ) before the stray U+0BBE, which must compose to `கொ` (C2)
+/// before the keys are derived; C5 reads the composed letter as `ko`.
+#[test]
+fn elision_join_is_normalized_before_keys() {
+    let p = plan("கு எா");
+    let elision: Vec<&Variant> = p
+        .skeleton_variants
+        .iter()
+        .filter(|v| v.kind == Elision)
+        .collect();
+    assert_eq!(elision.len(), 1);
+    let t = &elision[0].tokens[0];
+    assert_eq!(t.text, "கொ");
+    assert_eq!(t.compact.as_deref(), Some("ko"));
+    assert_eq!(t.skeleton, "ko");
+    assert_eq!(t.source_tokens, 0..2);
+}
+
 #[test]
 fn punctuation_breaks_adjacency() {
     let p = plan("அத்திக்கு, இறை");

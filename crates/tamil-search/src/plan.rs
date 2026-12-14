@@ -425,12 +425,17 @@ fn gemination(a: &str, b: &str) -> Option<String> {
 /// Tamil elision (C8): the first token ends with a hard consonant + `ு` and
 /// the second begins with an independent vowel V. Replace `ு` with V's sign,
 /// drop V, and join the tokens.
+///
+/// The join can put V's sign before a stray mark that followed V (`கு எா`
+/// gives `கெ` + U+0BBE), so the result is C2-normalized: variant token text
+/// is "Tamil normalized" (C8) and the keys are derived from it.
 fn tamil_elision(a: &str, b: &str) -> Option<String> {
     let stem = a.strip_suffix(VOWEL_SIGN_U)?;
     stem.chars().next_back().filter(|c| HARD.contains(c))?;
     let mut rest = b.chars();
     let sign = rest.next().and_then(vowel_sign)?;
-    Some(format!("{stem}{sign}{}", rest.as_str()))
+    let joined = format!("{stem}{sign}{}", rest.as_str());
+    Some(normalize(&joined, RulesVersion::V1).text)
 }
 
 /// The vowel sign of an independent vowel; empty for `அ`, which leaves the

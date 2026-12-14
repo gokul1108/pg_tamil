@@ -97,6 +97,26 @@ jobs:
           tool: wasm-pack@0.15.1
       - run: wasm-pack build bindings/wasm --target nodejs --release
 
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.1
+      - run: pnpm install --frozen-lockfile
+      # Native (parity-gen) and WASM outputs over every fixture directory that
+      # has a handler, compared byte for byte (T2.2; T3.7, T4.3 add handlers).
+      - run: bindings/wasm/scripts/parity.sh
+
   e2e:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,9 @@
+# Files allowed to name the held-out label file (phases.md Q.4).
+# One repository-relative path per line; `#` starts a comment.
+# `pnpm labels:freeze-check` fails when any other scanned file names it.
+
+# The guarded loader (T0.4).
+benchmarks/thiruppugazh/harness/src/labels.ts
+# The split that writes it and the freeze check that hashes it (Q.4).
+benchmarks/thiruppugazh/labels/tools/src/split.ts
+benchmarks/thiruppugazh/labels/tools/src/freezeCheck.ts

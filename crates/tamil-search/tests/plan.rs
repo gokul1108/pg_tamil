@@ -444,6 +444,35 @@ fn c18_plan_example_exact() {
     assert_eq!(got, want);
 }
 
+/// General conventions: `None` is `null` and the field is always present.
+#[test]
+fn plan_option_fields_must_be_present() {
+    let base: serde_json::Value = serde_json::from_str(C18_PLAN).unwrap();
+    let mut v = base.clone();
+    v.as_object_mut().unwrap().remove("literal").unwrap();
+    assert!(serde_json::from_value::<QueryPlan>(v).is_err(), "literal");
+    let mut v = base.clone();
+    v["skeleton_variants"][0]["tokens"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("compact")
+        .unwrap();
+    assert!(
+        serde_json::from_value::<QueryPlan>(v).is_err(),
+        "variant token compact"
+    );
+    let mut v = base;
+    v["fragments"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("compact")
+        .unwrap();
+    assert!(
+        serde_json::from_value::<QueryPlan>(v).is_err(),
+        "fragment compact"
+    );
+}
+
 #[test]
 fn c18_plan_example_round_trips() {
     let parsed: QueryPlan = serde_json::from_str(C18_PLAN).unwrap();

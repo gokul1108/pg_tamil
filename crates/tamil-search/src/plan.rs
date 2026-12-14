@@ -59,6 +59,7 @@ pub struct QueryPlan {
     /// Every searchable token is Tamil.
     pub tamil_only: bool,
     /// `normalized` when `tamil_only`, else `None`.
+    #[serde(deserialize_with = "crate::types::required")]
     pub literal: Option<String>,
     /// Not LIKE-escaped, never empty strings.
     pub compact_patterns: Vec<Variant>,
@@ -99,6 +100,7 @@ pub struct VariantToken {
     /// The token as changed by this variant (Tamil normalized, Latin lowercased).
     pub text: String,
     /// `compact_ascii(text)` for Tamil tokens, `None` for Latin.
+    #[serde(deserialize_with = "crate::types::required")]
     pub compact: Option<String>,
     /// `roman_skeleton(roman_key(text))` for Tamil, `roman_skeleton(text)` for Latin.
     pub skeleton: String,
@@ -111,6 +113,7 @@ pub struct VariantToken {
 #[serde(deny_unknown_fields)]
 pub struct Fragment {
     pub token_index: usize,
+    #[serde(deserialize_with = "crate::types::required")]
     pub compact: Option<String>,
     pub skeleton: String,
     pub idf_bp: u16,

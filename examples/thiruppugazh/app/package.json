@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start --port 3100",
     "test": "vitest run --passWithNoTests",
-    "test:e2e": "playwright test --pass-with-no-tests"
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@pg-tamil/wasm": "workspace:*",

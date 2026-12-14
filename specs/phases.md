@@ -92,7 +92,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T3.2 | `roman_key` (with provenance) | A | Opus 5.5 | T1.3 | ✅ | W4, review APPROVE; precedence test by orchestrator |
 | T3.3 | `roman_skeleton` (with provenance) | A | Opus 5.5 | T0.1 | ✅ | W2 (early), review APPROVE; CR-8 |
 | T3.5 | Document keys, song terms, `TermStats` | A | Opus 5.5 | T3.0, T3.1, T3.2, T3.3 | ✅ | W5; Gemini APPROVE, Astra CHANGES; native JSON and boundary test by orchestrator |
-| T3.4 | Query plan and bounded variants | A | Opus 5.5 | T3.5, T3.0 | 🟦 | W6 |
+| T3.4 | Query plan and bounded variants | A | Opus 5.5 | T3.5, T3.0 | ✅ | W6; Gemini APPROVE, Astra CHANGES (elision join normalized by orchestrator) |
 | T3.6 | Verified tiers and letter alignment | A | Opus 5.5 | T3.4 | ⬜ | |
 | T3.7 | WASM search exports and parity | D | Opus 5.5 | T3.6, T2.2 | ⬜ | |
 | T4.0 | Independent ranking fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W3, advisor APPROVE (46 cases, 0 mismatches) |

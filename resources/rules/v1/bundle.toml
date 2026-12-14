@@ -1,0 +1,13 @@
+# pg_tamil rules bundle, rules version 1 (contracts.md C13).
+# Generic rules only, never edition aliases. Frozen: any change gives a new
+# BUNDLE_SHA256, which is recorded in rules_versions.bundle_sha256.
+version = 1
+profile = "literature"
+unicode_version = "18.0.0"
+
+[spelling]   # C8; bidirectional; "$" = end anchor
+pairs = [["am$", "um$", 200], ["e$", "ai$", 300], ["o", "oa", 400]]
+
+[limits]
+accept_threshold = 5000
+short_query_threshold = 6500

@@ -15,3 +15,12 @@ mod stats;
 pub use keys::{LineKeys, line_keys, song_terms};
 pub use stats::TermStats;
 pub use tamil_core::AnalysisError;
+
+mod bundle;
+mod plan;
+
+pub use bundle::{BUNDLE, BUNDLE_SHA256, BUNDLE_TOML, Bundle, SpellingPair};
+pub use plan::{Fragment, QueryPlan, Variant, VariantKind, VariantToken, plan_query};
+#[doc(hidden)]
+pub use plan::{PlanWork, plan_query_with_work};
+pub use tamil_core::{Script, Token};

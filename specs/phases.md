@@ -113,7 +113,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | Q.1 | Recruit readers, collect spellings | — | Project owner | H0 | ⬜ | |
 | Q.2 | Label tooling: validation and CSV import | C | Opus 5.5 | T0.4, T0.3 | ✅ | GPT 6.3 Astra (owner), review fixes by orchestrator |
 | Q.3 | Label tooling: double review and κ | C | Opus 5.5 | Q.2 | ✅ | review APPROVE, minors fixed by orchestrator |
-| Q.4 | Label tooling: song-family split and freeze check | C | Opus 5.5 | Q.3 | 🟦 | W7 |
+| Q.4 | Label tooling: song-family split and freeze check | C | Opus 5.5 | Q.3 | ✅ | W7; Gemini APPROVE, Astra CHANGES (fixed seed 42 by orchestrator); labels-frozen CI |
 | Q.5 | Label data: import and double review | — | Project owner + orchestrator | Q.1, Q.3, T0.3 | ⬜ | |
 | Q.6 | Label data: split and test freeze (step 1, before T4.5); alias freeze (steps 2–3, after T5.2, before any `--final` run) | — | Orchestrator, with owner approval | Q.5, Q.4 | ⬜ | |
 | T6.1 | pgrx extension functions | E | Opus 5.5 | G4 = GO | ⬜ | |

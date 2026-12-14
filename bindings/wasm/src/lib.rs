@@ -122,9 +122,20 @@ fn text_arg(text: &JsValue) -> Result<String, WasmError> {
 
 /// A JS number that is an integer in `0..=u32::MAX`, then checked against
 /// the supported rules versions (C1).
+///
+/// Only `as_f64` inspects the value: it reads a primitive number and never
+/// runs JS code, so cyclic arrays, revoked proxies and throwing getters
+/// cannot make the export throw (C12). The error message is fixed for the
+/// same reason.
 fn version_arg(version: &JsValue) -> Result<RulesVersion, WasmError> {
-    let n: u32 = serde_wasm_bindgen::from_value(version.clone())
-        .map_err(|e| invalid_input(format!("version must be an unsigned 32-bit integer: {e}")))?;
+    const MESSAGE: &str = "version must be an unsigned 32-bit integer";
+    let x = version.as_f64().ok_or_else(|| invalid_input(MESSAGE))?;
+    if !(x.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&x)) {
+        return Err(invalid_input(MESSAGE));
+    }
+    // Exact: x is an integer in u32 range, checked above.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let n = x as u32;
     Ok(RulesVersion::try_from(n)?)
 }
 

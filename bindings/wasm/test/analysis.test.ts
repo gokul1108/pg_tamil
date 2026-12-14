@@ -125,3 +125,45 @@ describe('analysis exports, further contract checks', () => {
     }
   });
 });
+
+// C12: exports never throw, even for version values whose inspection can
+// throw (G1-style review finding on T2.1).
+describe('hostile version arguments', () => {
+  function hostileVersions(): [string, unknown][] {
+    const cyclic: unknown[] = [];
+    cyclic.push(cyclic);
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    const throwingTag = {
+      get [Symbol.toStringTag]() {
+        throw new Error('boom');
+      },
+    };
+    return [
+      ['cyclic array', cyclic],
+      ['revoked proxy', proxy],
+      ['throwing Symbol.toStringTag', throwingTag],
+      ['bigint', 1n],
+      ['string', '1'],
+    ];
+  }
+
+  for (const [name, version] of hostileVersions()) {
+    test(`normalize and tokenize return InvalidInput for a ${name}`, () => {
+      for (const fn of [normalize, tokenize]) {
+        const r = fn('தமிழ்', version as number);
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.error.code).toBe('InvalidInput');
+      }
+    });
+  }
+});
+
+test('the package imports by name', async () => {
+  const pkg = await import('@pg-tamil/wasm');
+  expect(pkg.RULES_VERSION).toBe(1);
+  expect(pkg.tokenize('தமிழ்', 1)).toEqual({
+    ok: true,
+    value: [{ text: 'தமிழ்', script: 'tamil', span: { start: 0, end: 5, unit: 'utf16' } }],
+  });
+});

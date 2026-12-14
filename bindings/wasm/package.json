@@ -6,6 +6,7 @@
   "license": "Apache-2.0",
   "scripts": {
     "build": "wasm-pack build --target nodejs --release",
+    "pretest": "wasm-pack build --target nodejs --release",
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {

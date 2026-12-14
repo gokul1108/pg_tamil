@@ -83,7 +83,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T1.2 | Tamil letters state machine | A | Opus 5.5 | T1.1 | ✅ | GPT 6.3 Astra (owner), review APPROVE |
 | T1.3 | Tokens and span conversion | A | Opus 5.5 | T1.2 | ✅ | W3, review fix (Token Deserialize) by orchestrator |
 | T1.4 | Independent Unicode fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W1, advisor APPROVE; CR-9 |
-| T1.5 | Fixture runner, property tests, fuzz | A | Opus 5.5 | T1.3, T1.4 | 🟨 | W4, in review |
+| T1.5 | Fixture runner, property tests, fuzz | A | Opus 5.5 | T1.3, T1.4 | ✅ | W4, review APPROVE; units check and fuzz .gitignore by orchestrator |
 | T2.1 | WASM binding: analysis exports | D | Opus 5.5 | T1.3 | ⬜ | |
 | T2.2 | Native/WASM parity harness (Unicode functions) | D | Opus 5.5 | T2.1, T1.5 | ⬜ | |
 | T2.3 | Next.js Node route smoke test | D | Opus 5.5 | T2.1 | ⬜ | |

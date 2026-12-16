@@ -5,7 +5,8 @@
   "type": "module",
   "license": "Apache-2.0",
   "exports": {
-    "./source": "./src/import.ts"
+    "./source": "./src/import.ts",
+    "./with-keys": "./src/importWithKeys.ts"
   },
   "scripts": {
     "test": "vitest run --passWithNoTests",
@@ -13,6 +14,8 @@
     "import": "node src/cli.ts"
   },
   "dependencies": {
+    "@pg-tamil/lib": "workspace:*",
+    "@pg-tamil/wasm": "workspace:*",
     "pg": "8.23.1",
     "zod": "catalog:"
   },

@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import type { PoolClient } from '@pg-tamil/lib/db/client';
 import { ImportError, parseManifest, type EditionManifest } from './manifest.ts';
 
 export { ImportError, parseManifest, type EditionManifest };
@@ -10,7 +11,7 @@ export interface ImportReport {
   status: 'imported' | 'unchanged';
 }
 
-async function existingEdition(client: pg.PoolClient, manifest: EditionManifest): Promise<ImportReport> {
+async function existingEdition(client: PoolClient, manifest: EditionManifest): Promise<ImportReport> {
   const { rows } = await client.query<{ id: string; manifest_sha256: string; songs: number; lines: number }>(
     `SELECT e.id, e.manifest_sha256, count(DISTINCT s.id)::int AS songs, count(l.id)::int AS lines
      FROM editions e
@@ -26,7 +27,7 @@ async function existingEdition(client: pg.PoolClient, manifest: EditionManifest)
   return { editionId: Number(edition.id), songs: edition.songs, lines: edition.lines, status: 'unchanged' };
 }
 
-async function insertSongs(client: pg.PoolClient, editionId: string, manifest: EditionManifest): Promise<ImportReport> {
+async function insertSongs(client: PoolClient, editionId: string, manifest: EditionManifest): Promise<ImportReport> {
   let lines = 0;
   for (const song of manifest.songs) {
     const { rows } = await client.query<{ id: string }>(
@@ -45,20 +46,25 @@ async function insertSongs(client: pg.PoolClient, editionId: string, manifest: E
   return { editionId: Number(editionId), songs: manifest.songs.length, lines, status: 'imported' };
 }
 
+/** Insert or validate source rows inside the caller's transaction. */
+export async function writeSource(client: PoolClient, manifest: EditionManifest): Promise<ImportReport> {
+  // Let the unique constraint serialize concurrent imports without UPDATE privileges on editions.
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO editions (code, revision, source_url, licence_terms, manifest_sha256)
+     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (code, revision) DO NOTHING RETURNING id`,
+    [manifest.code, manifest.revision, manifest.source_url, manifest.licence_terms, manifest.manifest_sha256],
+  );
+  return rows[0]
+    ? insertSongs(client, rows[0].id, manifest)
+    : existingEdition(client, manifest);
+}
+
 /** Write source rows only. The caller supplies a checked-out client outside a transaction. */
 export async function importEdition(client: pg.PoolClient, dir: string): Promise<ImportReport> {
   const manifest = await parseManifest(dir);
   await client.query('BEGIN');
   try {
-    // Let the unique constraint serialize concurrent imports without UPDATE privileges on editions.
-    const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO editions (code, revision, source_url, licence_terms, manifest_sha256)
-       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (code, revision) DO NOTHING RETURNING id`,
-      [manifest.code, manifest.revision, manifest.source_url, manifest.licence_terms, manifest.manifest_sha256],
-    );
-    const report = rows[0]
-      ? await insertSongs(client, rows[0].id, manifest)
-      : await existingEdition(client, manifest);
+    const report = await writeSource(client, manifest);
     await client.query('COMMIT');
     return report;
   } catch (error) {

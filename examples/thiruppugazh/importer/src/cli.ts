@@ -1,15 +1,11 @@
-import pg from 'pg';
-import { ImportError, importEdition } from './import.ts';
+import { getPool } from '@pg-tamil/lib/db/client';
+import { ImportError } from './import.ts';
+import { importEditionWithKeys } from './importWithKeys.ts';
 
-async function main(dir: string, url: string) {
-  const pool = new pg.Pool({ connectionString: url });
+async function main(dir: string) {
+  const pool = getPool('writer');
   try {
-    const client = await pool.connect();
-    try {
-      console.log(JSON.stringify(await importEdition(client, dir)));
-    } finally {
-      client.release();
-    }
+    console.log(JSON.stringify(await importEditionWithKeys(pool, dir)));
   } finally {
     await pool.end();
   }
@@ -25,7 +21,9 @@ if (!dir || process.argv.length !== 3) {
   process.exitCode = 2;
 } else {
   try {
-    await main(dir, (process.env.DATABASE_URL_WRITER || process.env.DATABASE_URL)!);
+    // Keep the local CLI's DATABASE_URL fallback out of application pools.
+    if (!process.env.DATABASE_URL_WRITER) process.env.DATABASE_URL_WRITER = process.env.DATABASE_URL!;
+    await main(dir);
   } catch (error) {
     // Connection and driver errors may contain credentials.
     console.error(error instanceof ImportError ? error.code : 'Edition import failed');

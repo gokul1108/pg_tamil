@@ -1,0 +1,11 @@
+{"id":"search-001","rule":"C11-literal","source":"hand","query":"பத்தித் திருநகை","edition":"pilot-edition","expect_first":{"song_number":"6","line_no":1}}
+{"id":"search-002","rule":"C11-compact","source":"hand","query":"முத்தைத் தரு","edition":"pilot-edition","expect_first":{"song_number":"6","line_no":1}}
+{"id":"search-003","rule":"C11-sandhi","source":"hand","query":"முத்தை தரு","edition":"pilot-edition","expect_first":{"song_number":"6","line_no":1}}
+{"id":"search-004","rule":"C11-tanglish","source":"hand","query":"muthai tharu pathi","edition":"pilot-edition","expect_first":{"song_number":"6","line_no":1},"expected_spans":[{"start":0,"end":19,"unit":"utf16"}]}
+{"id":"search-005","rule":"C11-elision","source":"hand","query":"அத்திக்கு இறை","edition":"pilot-edition","expect_first":{"song_number":"6","line_no":2}}
+{"id":"search-006","rule":"C11-typo","source":"hand","query":"திருனகை","edition":"pilot-edition","expect_first":{"song_number":"6","line_no":1}}
+{"id":"search-007","rule":"C11-cross-line","source":"hand","query":"முத்தை சரவண","edition":"pilot-edition","expect_status":"ok","expect_no_results":true,"expect_song":{"song_number":"6","match_kind":"cross_line","supporting_lines":[1,2]}}
+{"id":"search-008","rule":"C11-ambiguous","source":"hand","query":"palli","edition":"pilot-edition","expect_top_k":{"k":5,"contains":[{"song_number":"S2","line_no":1},{"song_number":"S3","line_no":1}]}}
+{"id":"search-009","rule":"C11-spelling","source":"hand","query":"பள்ளி","edition":"pilot-edition","expect_first":{"song_number":"S2","line_no":1}}
+{"id":"search-010","rule":"C11-ubiquitous","source":"hand","query":"பெருமாளே","edition":"pilot-edition","expect_status":"no_confident_match"}
+{"id":"search-011","rule":"C11-heading","source":"hand","query":"திருப்புகழ் மாதிரி","edition":"pilot-edition","expect_status":"no_confident_match"}

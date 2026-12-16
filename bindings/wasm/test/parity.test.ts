@@ -1,4 +1,4 @@
-// T2.2: native/WASM byte parity (C17 "Parity output", C18 boundary conversion).
+// T2.2 / T3.7: native/WASM byte parity (C17 "Parity output", C18 boundary conversion).
 //
 // `parity-gen` (Rust) writes `target/parity/native`; this test writes
 // `target/parity/wasm` from the same fixtures and compares the two trees
@@ -9,10 +9,10 @@
 // Run it through `bindings/wasm/scripts/parity.sh`, which runs `parity-gen`
 // first. The unit-test script (`pnpm test`) excludes this file.
 //
-// Adding a fixture directory (T3.7 `keys`/`queries`, T4.3 `ranking`): add a
-// handler to HANDLERS here and the matching handler in
-// `crates/parity-gen/src/main.rs`. Both sides walk the fixtures root, process
-// every subdirectory they have a handler for and skip the rest.
+// Adding a fixture directory (T4.3 `ranking`): add a handler to HANDLERS here
+// and the matching handler in `crates/parity-gen/src/main.rs`. Both sides walk
+// the fixtures root, process every subdirectory they have a handler for and
+// skip the rest.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
-import { letters, normalize, tokenize } from '../ts/index.ts';
+import { type TermStats, letters, lineKeys, normalize, planQuery, tokenize } from '../ts/index.ts';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const FIXTURES = join(ROOT, 'fixtures');
@@ -39,18 +39,28 @@ type FileHandler = { file: string; run: (c: Case) => unknown };
  * Must list the same directories and files as `HANDLERS` in parity-gen.
  */
 const HANDLERS: Record<string, FileHandler[]> = {
+  keys: [{ file: 'v1.jsonl', run: (c) => lineKeys(strField(c, 'line'), V1) }],
+  queries: [{ file: 'v1.jsonl', run: (c) => planQuery(strField(c, 'query'), V1, statsField(c)) }],
   unicode: [
-    { file: 'normalize.jsonl', run: (c) => normalize(input(c), V1) },
+    { file: 'normalize.jsonl', run: (c) => normalize(strField(c, 'input'), V1) },
     // C3: `letters` takes already-normalized text; the fixture input is normalized.
-    { file: 'letters.jsonl', run: (c) => letters(input(c)) },
-    { file: 'tokens.jsonl', run: (c) => tokenize(input(c), V1) },
+    { file: 'letters.jsonl', run: (c) => letters(strField(c, 'input')) },
+    { file: 'tokens.jsonl', run: (c) => tokenize(strField(c, 'input'), V1) },
   ],
 };
 
-function input(c: Case): string {
-  const v = c['input'];
-  if (typeof v !== 'string') throw new Error(`case ${String(c['id'])} has no string input`);
+function strField(c: Case, name: string): string {
+  const v = c[name];
+  if (typeof v !== 'string') throw new Error(`case ${String(c['id'])} has no string ${name}`);
   return v;
+}
+
+function statsField(c: Case): TermStats {
+  const v = c['stats'];
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+    throw new Error(`case ${String(c['id'])} has no object stats`);
+  }
+  return v as TermStats;
 }
 
 /** Compares strings by Unicode code point (not UTF-16 unit), as the canonical form requires. */

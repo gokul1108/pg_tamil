@@ -1,14 +1,10 @@
 // GET /api/analyze?q=: the C3 letters of the C2-normalized query, from the WASM core.
 
 import type * as Core from '@pg-tamil/wasm';
+import { MAX_QUERY_SCALARS, queryLength } from '../queryLength.ts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-// C1: at most 200 scalars after trimming Unicode White_Space, checked before
-// analysis. JS trim() is not the same set (it strips U+FEFF, keeps U+0085).
-const MAX_QUERY_SCALARS = 200;
-const EDGE_WHITE_SPACE = /^\p{White_Space}+|\p{White_Space}+$/gu;
 
 // Node loads the core at runtime, outside the bundle: its wasm-pack loader reads
 // pg_tamil_wasm_bg.wasm from `${__dirname}`, which bundling would rewrite.
@@ -27,7 +23,7 @@ function loadCore(): Promise<typeof Core> {
 
 export async function GET(request: Request): Promise<Response> {
   const q = new URL(request.url).searchParams.get('q') ?? '';
-  const scalars = [...q.replace(EDGE_WHITE_SPACE, '')].length;
+  const scalars = queryLength(q);
   if (scalars > MAX_QUERY_SCALARS) {
     return Response.json({ status: 'error', error: { code: 'QueryTooLong', scalars } }, { status: 400 });
   }

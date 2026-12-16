@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { MAX_QUERY_SCALARS, queryLength } from '../queryLength.ts';
 import { rateLimit } from '@pg-tamil/lib/search/rateLimit';
 import type { SearchResponse } from '@pg-tamil/lib/search/search';
 
@@ -42,8 +43,7 @@ export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const q = params.get('q') ?? '';
   const edition = params.get('edition') ?? '';
-  // C1 trims Unicode White_Space, which differs from JavaScript trim().
-  if ([...q.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')].length > 200) {
+  if (queryLength(q, MAX_QUERY_SCALARS + 1) > MAX_QUERY_SCALARS) {
     return failure('QueryTooLong');
   }
 

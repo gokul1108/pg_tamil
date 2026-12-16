@@ -1,0 +1,230 @@
+//! C10 line and song ranking. Scores are integer basis points.
+use crate::{
+    AliasMatch, Branch, Candidate, Evidence, MatchKind, QueryPlan, RankStatus, RankedLine,
+    RankedSong, Ranking, Tier, Verified, align::find_compact, approx, compact_ascii_indexed,
+    verify,
+};
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+
+fn capped(plan: &QueryPlan, score: u16) -> u16 {
+    if plan.fragments.iter().all(|f| f.ubiquitous) || plan.fragments.iter().all(|f| f.idf_bp == 0) {
+        score.min(plan.accept_threshold.saturating_sub(1))
+    } else {
+        score
+    }
+}
+
+fn alias(plan: &QueryPlan, c: &Candidate) -> Option<Verified> {
+    let hit = c.alias.as_ref()?;
+    let span = hit.span;
+    if c.branch != Branch::E
+        || (hit.matched_by == AliasMatch::Compact && !plan.tamil_only)
+        || span.start >= span.end
+        || c.original_text.get(span.start..span.end).is_none()
+    {
+        return None;
+    }
+    Some(Verified {
+        tier: Tier::Alias,
+        spans: vec![span],
+        evidence: vec![Evidence::ApprovedAlias],
+    })
+}
+
+fn line(plan: &QueryPlan, c: &Candidate) -> Option<RankedLine> {
+    // Verification always outranks an alias or an approximate hit. When
+    // capped, every fragment is ubiquitous or weightless, so a lower tier
+    // cannot beat it even after applying the cap.
+    let (tier, match_kind, score, spans, evidence) =
+        if let Some(v) = verify(plan, &c.original_text).or_else(|| alias(plan, c)) {
+            let (base, kind) = match v.tier {
+                Tier::ExactOriginal => (9500, MatchKind::Literal),
+                Tier::ExactNormalized => (9000, MatchKind::Literal),
+                Tier::Compact => (8500, MatchKind::Compact),
+                Tier::SandhiRule => (8000, MatchKind::Sandhi),
+                Tier::Alias => (7500, MatchKind::Alias),
+                Tier::Approximate => return None,
+            };
+            // All verified and alias matches have coverage 10000.
+            (v.tier, kind, capped(plan, base + 499), v.spans, v.evidence)
+        } else if c.branch == Branch::C {
+            let variant = plan.skeleton_variants.get(c.variant_index?)?;
+            let a = approx::score(plan, c, variant)?;
+            (
+                Tier::Approximate,
+                MatchKind::Transliteration,
+                a.score,
+                a.spans,
+                a.evidence,
+            )
+        } else {
+            return None;
+        };
+    Some(RankedLine {
+        line_id: c.line_id,
+        song_id: c.song_id,
+        song_number: c.song_number.clone(),
+        line_no: c.line_no,
+        source_revision: c.source_revision,
+        tier,
+        match_kind,
+        score,
+        spans,
+        evidence,
+    })
+}
+
+fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
+    let first = lines.first()?;
+    let count = plan.fragments.len();
+    let mut compact = vec![None; count];
+    let mut any = vec![None; count];
+    for &line in lines {
+        let (code, units) = compact_ascii_indexed(&line.keys.normalized);
+        let mut all = true;
+        for (i, f) in plan.fragments.iter().enumerate() {
+            let exact = f
+                .compact
+                .as_ref()
+                .is_some_and(|p| find_compact(&code, &units, p).is_some());
+            let matched = exact
+                || (plan.fuzzy_enabled
+                    && f.skeleton.len() >= 3
+                    && line.keys.roman_skeleton.contains(&f.skeleton));
+            all &= matched;
+            // The caller sorts by line_no, so the first verifier is the winner.
+            if matched {
+                any[i].get_or_insert(line);
+            }
+            if exact {
+                compact[i].get_or_insert(line);
+            }
+        }
+        if all {
+            return None;
+        }
+    }
+    let (base, support) = if compact.iter().all(Option::is_some) {
+        (7000, compact)
+    } else {
+        (6000, any)
+    };
+    let mut song = RankedSong {
+        song_id: first.song_id,
+        song_number: first.song_number.clone(),
+        score: capped(plan, base),
+        match_kind: MatchKind::CrossLine,
+        supporting_line_ids: Vec::new(),
+        supporting_line_nos: Vec::new(),
+    };
+    for verifier in support {
+        let c = verifier?;
+        append_support(&mut song, c.line_id, c.line_no);
+    }
+    Some(song)
+}
+
+fn append_support(song: &mut RankedSong, id: i64, no: i32) {
+    if !song.supporting_line_ids.contains(&id) {
+        song.supporting_line_ids.push(id);
+        song.supporting_line_nos.push(no);
+    }
+}
+
+fn songs(plan: &QueryPlan, results: &[RankedLine], candidates: &[Candidate]) -> Vec<RankedSong> {
+    let mut songs = BTreeMap::new();
+    for r in results {
+        let song = songs.entry(r.song_id).or_insert_with(|| RankedSong {
+            song_id: r.song_id,
+            song_number: r.song_number.clone(),
+            score: r.score,
+            match_kind: r.match_kind,
+            supporting_line_ids: Vec::new(),
+            supporting_line_nos: Vec::new(),
+        });
+        // Each result has already been deduplicated. Preserve result order.
+        song.supporting_line_ids.push(r.line_id);
+        song.supporting_line_nos.push(r.line_no);
+    }
+    if plan.fragments.len() >= 2 {
+        let mut groups = BTreeMap::new();
+        for c in candidates.iter().filter(|c| c.branch == Branch::D) {
+            groups.entry(c.song_id).or_insert_with(Vec::new).push(c);
+        }
+        for (id, mut lines) in groups {
+            lines.sort_by_key(|c| c.line_no);
+            let Some(cross) = cross_line(plan, &lines) else {
+                continue;
+            };
+            if cross.score < plan.accept_threshold {
+                continue;
+            }
+            if let Some(song) = songs.get_mut(&id) {
+                if cross.score > song.score {
+                    song.score = cross.score;
+                    song.match_kind = cross.match_kind;
+                    for (line_id, no) in cross
+                        .supporting_line_ids
+                        .into_iter()
+                        .zip(cross.supporting_line_nos)
+                    {
+                        append_support(song, line_id, no);
+                    }
+                }
+            } else {
+                songs.insert(id, cross);
+            }
+        }
+    }
+    let mut out: Vec<_> = songs.into_values().collect();
+    out.sort_by_key(|s| (Reverse(s.score), s.song_id));
+    out
+}
+
+/// Rank the candidate union with one entry per line. No I/O or external
+/// statistics are needed. Native result spans index the original UTF-8 text.
+pub fn rank(plan: &QueryPlan, candidates: &[Candidate]) -> Ranking {
+    let mut best = BTreeMap::new();
+    for c in candidates {
+        let Some(hit) = line(plan, c) else {
+            continue;
+        };
+        let cost = c
+            .variant_index
+            .and_then(|i| plan.skeleton_variants.get(i))
+            .map(|v| v.cost);
+        let key = (
+            Reverse(hit.score),
+            hit.tier,
+            cost,
+            c.variant_index,
+            c.alias.as_ref().map(|a| a.alias_id),
+        );
+        // Do not overwrite on equality: input order is the last tie-breaker.
+        if best.get(&c.line_id).is_none_or(|(prev, _)| key < *prev) {
+            best.insert(c.line_id, (key, hit));
+        }
+    }
+    let mut results: Vec<_> = best.into_values().map(|(_, hit)| hit).collect();
+    results.sort_by_key(|r| (Reverse(r.score), r.tier, r.song_id, r.line_no));
+    let accepted = results.partition_point(|r| r.score >= plan.accept_threshold);
+    let songs = songs(plan, &results[..accepted], candidates);
+    if accepted == 0 && songs.is_empty() {
+        results.truncate(3);
+        Ranking {
+            status: RankStatus::NoConfidentMatch,
+            results: vec![],
+            songs,
+            suggestions: results,
+        }
+    } else {
+        results.truncate(accepted);
+        Ranking {
+            status: RankStatus::Ok,
+            results,
+            songs,
+            suggestions: vec![],
+        }
+    }
+}

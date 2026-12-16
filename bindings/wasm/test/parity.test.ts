@@ -1,4 +1,4 @@
-// T2.2 / T3.7: native/WASM byte parity (C17 "Parity output", C18 boundary conversion).
+// T2.2 / T3.7 / T4.3: native/WASM byte parity (C17 "Parity output", C18 boundary conversion).
 //
 // `parity-gen` (Rust) writes `target/parity/native`; this test writes
 // `target/parity/wasm` from the same fixtures and compares the two trees
@@ -9,7 +9,7 @@
 // Run it through `bindings/wasm/scripts/parity.sh`, which runs `parity-gen`
 // first. The unit-test script (`pnpm test`) excludes this file.
 //
-// Adding a fixture directory (T4.3 `ranking`): add a handler to HANDLERS here
+// Adding a fixture directory: add a handler to HANDLERS here
 // and the matching handler in `crates/parity-gen/src/main.rs`. Both sides walk
 // the fixtures root, process every subdirectory they have a handler for and
 // skip the rest.
@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
-import { type TermStats, letters, lineKeys, normalize, planQuery, tokenize } from '../ts/index.ts';
+import { type Candidate, type QueryPlanInput, type TermStats, letters, lineKeys, normalize, planQuery, rank, tokenize } from '../ts/index.ts';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const FIXTURES = join(ROOT, 'fixtures');
@@ -41,6 +41,7 @@ type FileHandler = { file: string; run: (c: Case) => unknown };
 const HANDLERS: Record<string, FileHandler[]> = {
   keys: [{ file: 'v1.jsonl', run: (c) => lineKeys(strField(c, 'line'), V1) }],
   queries: [{ file: 'v1.jsonl', run: (c) => planQuery(strField(c, 'query'), V1, statsField(c)) }],
+  ranking: [{ file: 'v1.jsonl', run: (c) => rank(c.plan as QueryPlanInput, c.candidates as Candidate[]) }],
   unicode: [
     { file: 'normalize.jsonl', run: (c) => normalize(strField(c, 'input'), V1) },
     // C3: `letters` takes already-normalized text; the fixture input is normalized.

@@ -1,4 +1,4 @@
-//! Parity generator (T2.2, T3.7; C17 "Parity output").
+//! Parity generator (T2.2, T3.7, T4.3; C17 "Parity output").
 //!
 //! `cargo run -p parity-gen -- <fixtures root> <out dir>`
 //!
@@ -12,7 +12,7 @@
 //!
 //! `bindings/wasm/test/parity.test.ts` writes the same tree for the WASM
 //! adapter and compares the two byte for byte. Adding a fixture directory
-//! (T4.3 `ranking`) means adding a [`Handler`] to [`HANDLERS`] here and the
+//! means adding a [`Handler`] to [`HANDLERS`] here and the
 //! matching entry to `HANDLERS` in that test.
 
 use std::fs;
@@ -22,7 +22,7 @@ use std::process::ExitCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tamil_core::{AnalysisError, RulesVersion, span};
-use tamil_search::{QueryPlan, TermStats};
+use tamil_search::{Candidate, QueryPlan, TermStats};
 
 /// Runs one fixture case and returns its result, already in boundary JSON.
 type CaseFn = fn(&Value) -> Result<Value, String>;
@@ -43,6 +43,10 @@ const HANDLERS: &[Handler] = &[
     Handler {
         dir: "queries",
         files: &[("v1.jsonl", queries_case)],
+    },
+    Handler {
+        dir: "ranking",
+        files: &[("v1.jsonl", ranking_case)],
     },
     Handler {
         dir: "unicode",
@@ -323,6 +327,33 @@ fn boundary_plan(plan: &QueryPlan) -> Result<Value, String> {
         );
     }
     Ok(v)
+}
+
+/// C10 native ranking with C18 output spans for both accepted and suggested lines.
+fn ranking_case(c: &Value) -> Result<Value, String> {
+    let plan: QueryPlan = serde_json::from_value(c["plan"].clone()).map_err(|e| e.to_string())?;
+    let candidates: Vec<Candidate> =
+        serde_json::from_value(c["candidates"].clone()).map_err(|e| e.to_string())?;
+    let ranking = tamil_search::rank(&plan, &candidates);
+    let mut out = to_value(&ranking)?;
+    for (key, lines) in [
+        ("results", ranking.results),
+        ("suggestions", ranking.suggestions),
+    ] {
+        for (i, line) in lines.iter().enumerate() {
+            let source = candidates
+                .iter()
+                .find(|c| c.line_id == line.line_id && c.source_revision == line.source_revision)
+                .ok_or_else(|| format!("no candidate for line {}", line.line_id))?;
+            out[key][i]["spans"] = Value::Array(
+                line.spans
+                    .iter()
+                    .map(|s| utf16_span(&source.original_text, s.start, s.end))
+                    .collect(),
+            );
+        }
+    }
+    envelope(Ok(out))
 }
 
 // ---- canonical JSON ----

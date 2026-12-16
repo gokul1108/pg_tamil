@@ -12,6 +12,7 @@
     "test": "pnpm -r test",
     "db:up": "docker compose -f docker/compose.yml up -d --wait",
     "db:down": "docker compose -f docker/compose.yml down -v",
+    "gate:g3": "node examples/thiruppugazh/lib/scripts/check-g3.ts",
     "locale-gate": "node scripts/locale-gate.ts",
     "labels:from-csv": "node benchmarks/thiruppugazh/labels/tools/src/fromCsv.ts",
     "labels:freeze-check": "node benchmarks/thiruppugazh/labels/tools/src/freezeCheck.ts",

@@ -28,7 +28,7 @@ export async function resolveEdition(code: string): Promise<number> {
   try {
     return await lookup;
   } catch (err) {
-    editions.delete(key);
+    if (editions.get(key) === lookup) editions.delete(key);
     throw err;
   }
 }

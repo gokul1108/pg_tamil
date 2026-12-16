@@ -1,4 +1,5 @@
 const capacity = 30;
+const maxAddresses = 10_000;
 const refillMs = 60_000 / capacity;
 const buckets = new Map<string, { tokens: number; at: number }>();
 
@@ -17,6 +18,8 @@ export function rateLimit(ip: string, now = performance.now()): boolean {
     : capacity;
   const allowed = available >= 1;
   buckets.delete(ip);
+  // Bound memory during bursts. A displaced address starts with a full bucket.
+  if (buckets.size >= maxAddresses) buckets.delete(buckets.keys().next().value!);
   buckets.set(ip, { tokens: allowed ? available - 1 : available, at: now });
   return allowed;
 }

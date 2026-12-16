@@ -32,6 +32,9 @@ export function getPool(role: Role): Pool {
   if (current && !current.ended && !current.ending) return current;
   const Driver = process.env.DATABASE_DRIVER === 'neon' ? NeonPool : pg.Pool;
   const pool = new Driver({ connectionString });
+  // Both drivers discard the idle client before emitting this event. Avoid
+  // an unhandled error and keep connection details out of server logs.
+  pool.on('error', () => console.warn(`Idle ${role} database connection lost.`));
   pools.set(role, pool);
   return pool;
 }

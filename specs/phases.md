@@ -96,12 +96,12 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T3.6 | Verified tiers and letter alignment | A | Opus 5.5 | T3.4 | ✅ | W7; Gemini and Astra CHANGES, fixed by orchestrator (KMP scans, required Option fields) |
 | T3.7 | WASM search exports and parity | D | Gemini 4 Carbon | T3.6, T2.2 | 🟨 | W8, [T3.7 · WASM search exports and parity](t3-thread://v2/0b9cc5c5-2b65-46a6-af82-cca1cb92fa12/thread:delegated-task:command%3Amcp%3Ac8b285e2-c603-4247-8825-02bb8e31dcac%3Adelegate-task%3Af7d9aa15-1e4d-4b68-826c-d06f80643029), [W8 · Neon review of T3.7 and G3 search lane](t3-thread://v2/0b9cc5c5-2b65-46a6-af82-cca1cb92fa12/thread:delegated-task:command%3Amcp%3Ac8b285e2-c603-4247-8825-02bb8e31dcac%3Adelegate-task%3Ad1cd5775-20d8-476c-a32e-96de296ea4ee), [W8 · Carbon review of T3.7 and G3 search lane](t3-thread://v2/0b9cc5c5-2b65-46a6-af82-cca1cb92fa12/thread:delegated-task:command%3Amcp%3Ac8b285e2-c603-4247-8825-02bb8e31dcac%3Adelegate-task%3A9a5eaf0b-fed3-42d0-bbb7-920d65354d13) |
 | T4.0 | Independent ranking fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W3, advisor APPROVE (46 cases, 0 mismatches) |
-| T4.1a | Rules registration, song write, term statistics | B | Opus 5.5 | T3.7, T0.3 | ⬜ | |
+| T4.1a | Rules registration, song write, term statistics | B | Main session | T3.7, T0.3 | 🟨 | W9 candidate a9093a3, locally verified |
 | T4.1b | Line edits with revision guard | B | Opus 5.5 | T4.1a | ⬜ | |
 | T4.1c | Revision-safe backfill | B | Opus 5.5 | T4.1a, T4.1b | ⬜ | |
 | T4.2a | Candidate SQL files and plan tests | B | Opus 5.5 | T0.2, T0.3 | ✅ | GPT 6.3 Astra (owner), review APPROVE |
 | T4.2b | Candidate executor | B | Opus 5.5 | T4.2a, T4.1a, T3.7 | ⬜ | |
-| T4.3 | Ranking, highlighting, ranking parity | A | Opus 5.5 | T3.6, T3.7, T4.0 | ⬜ | |
+| T4.3 | Ranking, highlighting, ranking parity | A | Main session | T3.6, T3.7, T4.0 | 🟨 | W9 candidate 55ed638, locally verified |
 | T4.4a | Search service composition | D | Opus 5.5 | T4.2b, T4.3, T4.1c | ⬜ | |
 | T4.4b | HTTP route, deadline, rate limit | D | Opus 5.5 | T4.4a, T2.3 | ⬜ | |
 | G3f | G3 final: opening-line spellings reach the candidate set | — | Advisor | T4.2b, Q.1 | ⬜ | |

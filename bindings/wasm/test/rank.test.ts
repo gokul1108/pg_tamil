@@ -36,3 +36,16 @@ test('UTF-16 alias endpoints index the candidate text, including supplementary s
     results: [{ tier: 'alias', spans: [{ start: 2, end: 7, unit: 'utf16' }] }],
   } });
 });
+
+test('duplicate IDs use the winning candidate text for UTF-16 conversion', () => {
+  const { plan, candidates } = fixture('rank-007');
+  const winner = candidates[0]!;
+  const other = { ...winner, original_text: 'x', skeleton_distance_bp: 10000,
+    keys: { normalized: 'x', compact_ascii: '', roman_key: 'x', roman_skeleton: 'x' } };
+  const expected = rank(plan, [winner]);
+  expect(expected).toMatchObject({ ok: true, value: {
+    results: [{ spans: [{ start: 0, end: 19, unit: 'utf16' }] }],
+  } });
+  expect(rank(plan, [winner, other])).toEqual(expected);
+  expect(rank(plan, [other, winner])).toEqual(expected);
+});

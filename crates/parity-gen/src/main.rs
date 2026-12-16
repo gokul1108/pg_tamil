@@ -334,21 +334,20 @@ fn ranking_case(c: &Value) -> Result<Value, String> {
     let plan: QueryPlan = serde_json::from_value(c["plan"].clone()).map_err(|e| e.to_string())?;
     let candidates: Vec<Candidate> =
         serde_json::from_value(c["candidates"].clone()).map_err(|e| e.to_string())?;
-    let ranking = tamil_search::rank(&plan, &candidates);
+    let (ranking, originals) = tamil_search::rank_with_sources(&plan, &candidates);
     let mut out = to_value(&ranking)?;
     for (key, lines) in [
         ("results", ranking.results),
         ("suggestions", ranking.suggestions),
     ] {
         for (i, line) in lines.iter().enumerate() {
-            let source = candidates
-                .iter()
-                .find(|c| c.line_id == line.line_id && c.source_revision == line.source_revision)
+            let source = originals
+                .get(&line.line_id)
                 .ok_or_else(|| format!("no candidate for line {}", line.line_id))?;
             out[key][i]["spans"] = Value::Array(
                 line.spans
                     .iter()
-                    .map(|s| utf16_span(&source.original_text, s.start, s.end))
+                    .map(|s| utf16_span(source, s.start, s.end))
                     .collect(),
             );
         }
@@ -475,6 +474,25 @@ mod tests {
         assert!(line.starts_with(
             r#"{"ok":true,"value":[{"script":"tamil","span":{"end":11,"start":0,"unit":"utf16"},"text":"முத்தைத்தரு"},{"script":"tamil","span":{"end":19,"start":12,"unit":"utf16"}"#
         ));
+    }
+
+    #[test]
+    fn ranking_spans_use_the_winning_candidate_even_when_ids_repeat() {
+        let mut case: Value = include_str!("../../../fixtures/ranking/v1.jsonl")
+            .lines()
+            .map(|row| serde_json::from_str::<Value>(row).unwrap())
+            .find(|c| c["id"] == "rank-007")
+            .unwrap();
+        let mut other = case["candidates"][0].clone();
+        other["original_text"] = Value::from("x");
+        other["keys"]["roman_skeleton"] = Value::from("x");
+        case["candidates"].as_array_mut().unwrap().insert(0, other);
+        let ranked = ranking_case(&case).unwrap();
+        let span = &ranked["value"]["results"][0]["spans"][0];
+        assert_eq!(
+            span,
+            &serde_json::json!({"start": 0, "end": 19, "unit": "utf16"})
+        );
     }
 
     #[test]

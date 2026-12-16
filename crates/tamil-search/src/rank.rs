@@ -185,6 +185,17 @@ fn songs(plan: &QueryPlan, results: &[RankedLine], candidates: &[Candidate]) -> 
 /// Rank the candidate union with one entry per line. No I/O or external
 /// statistics are needed. Native result spans index the original UTF-8 text.
 pub fn rank(plan: &QueryPlan, candidates: &[Candidate]) -> Ranking {
+    rank_with_sources(plan, candidates).0
+}
+
+/// Give span adapters the source selected by the same C10 tie-breaks as the
+/// ranking. Reconstructing it from the line ID and revision can be ambiguous
+/// when the caller supplies conflicting candidates.
+#[doc(hidden)]
+pub fn rank_with_sources<'a>(
+    plan: &QueryPlan,
+    candidates: &'a [Candidate],
+) -> (Ranking, BTreeMap<i64, &'a str>) {
     let mut best = BTreeMap::new();
     for c in candidates {
         let Some(hit) = line(plan, c) else {
@@ -202,15 +213,21 @@ pub fn rank(plan: &QueryPlan, candidates: &[Candidate]) -> Ranking {
             c.alias.as_ref().map(|a| a.alias_id),
         );
         // Do not overwrite on equality: input order is the last tie-breaker.
-        if best.get(&c.line_id).is_none_or(|(prev, _)| key < *prev) {
-            best.insert(c.line_id, (key, hit));
+        if best.get(&c.line_id).is_none_or(|(prev, _, _)| key < *prev) {
+            best.insert(c.line_id, (key, hit, c.original_text.as_str()));
         }
     }
-    let mut results: Vec<_> = best.into_values().map(|(_, hit)| hit).collect();
+    let (mut results, sources): (Vec<_>, BTreeMap<_, _>) = best
+        .into_values()
+        .map(|(_, hit, text)| {
+            let id = hit.line_id;
+            (hit, (id, text))
+        })
+        .unzip();
     results.sort_by_key(|r| (Reverse(r.score), r.tier, r.song_id, r.line_no));
     let accepted = results.partition_point(|r| r.score >= plan.accept_threshold);
     let songs = songs(plan, &results[..accepted], candidates);
-    if accepted == 0 && songs.is_empty() {
+    let ranking = if accepted == 0 && songs.is_empty() {
         results.truncate(3);
         Ranking {
             status: RankStatus::NoConfidentMatch,
@@ -226,5 +243,6 @@ pub fn rank(plan: &QueryPlan, candidates: &[Candidate]) -> Ranking {
             songs,
             suggestions: vec![],
         }
-    }
+    };
+    (ranking, sources)
 }

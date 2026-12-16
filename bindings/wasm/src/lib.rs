@@ -13,7 +13,6 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
 use tamil_core::{AnalysisError, RulesVersion, Script, span};
 use tamil_search::{
     Candidate, Evidence, Fragment, MatchKind, QueryPlan, RankStatus, RankedLine, RankedSong,
@@ -121,15 +120,10 @@ pub fn rank(plan_json: JsValue, candidates: JsValue) -> JsValue {
     envelope((|| {
         let plan = parse_plan_arg(&plan_json)?;
         let candidates = parse_candidates_arg(&candidates)?;
-        let ranked = tamil_search::rank(&plan, &candidates);
-        // Separate SQL branches can observe different revisions during an edit.
-        let originals: BTreeMap<_, _> = candidates
-            .iter()
-            .map(|c| ((c.line_id, c.source_revision), c.original_text.as_str()))
-            .collect();
+        let (ranked, originals) = tamil_search::rank_with_sources(&plan, &candidates);
         let boundary = |line: RankedLine| {
             let text = originals
-                .get(&(line.line_id, line.source_revision))
+                .get(&line.line_id)
                 .ok_or_else(|| invalid_input("ranked line has no source"))?;
             let spans = line
                 .spans

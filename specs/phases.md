@@ -94,16 +94,16 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T3.5 | Document keys, song terms, `TermStats` | A | Opus 5.5 | T3.0, T3.1, T3.2, T3.3 | ✅ | W5; Gemini APPROVE, Astra CHANGES; native JSON and boundary test by orchestrator |
 | T3.4 | Query plan and bounded variants | A | Opus 5.5 | T3.5, T3.0 | ✅ | W6; Gemini APPROVE, Astra CHANGES (elision join normalized by orchestrator) |
 | T3.6 | Verified tiers and letter alignment | A | Opus 5.5 | T3.4 | ✅ | W7; Gemini and Astra CHANGES, fixed by orchestrator (KMP scans, required Option fields) |
-| T3.7 | WASM search exports and parity | D | Gemini 4 Carbon | T3.6, T2.2 | 🟨 | W8, [G3 provisional GO](../docs/gates/G3.md), [T3.7 · WASM search exports and parity](t3-thread://v2/0b9cc5c5-2b65-46a6-af82-cca1cb92fa12/thread:delegated-task:command%3Amcp%3Ac8b285e2-c603-4247-8825-02bb8e31dcac%3Adelegate-task%3Af7d9aa15-1e4d-4b68-826c-d06f80643029), [W8 · Neon review of T3.7 and G3 search lane](t3-thread://v2/0b9cc5c5-2b65-46a6-af82-cca1cb92fa12/thread:delegated-task:command%3Amcp%3Ac8b285e2-c603-4247-8825-02bb8e31dcac%3Adelegate-task%3Ad1cd5775-20d8-476c-a32e-96de296ea4ee), [W8 · Carbon review of T3.7 and G3 search lane](t3-thread://v2/0b9cc5c5-2b65-46a6-af82-cca1cb92fa12/thread:delegated-task:command%3Amcp%3Ac8b285e2-c603-4247-8825-02bb8e31dcac%3Adelegate-task%3A9a5eaf0b-fed3-42d0-bbb7-920d65354d13) |
+| T3.7 | WASM search exports and parity | D | Gemini 4 Carbon | T3.6, T2.2 | ✅ | W8, [G3 provisional GO](../docs/gates/G3.md), [T3.7 · WASM search exports and parity](t3-thread://v2/0b9cc5c5-2b65-46a6-af82-cca1cb92fa12/thread:delegated-task:command%3Amcp%3Ac8b285e2-c603-4247-8825-02bb8e31dcac%3Adelegate-task%3Af7d9aa15-1e4d-4b68-826c-d06f80643029), [reviews](../docs/gates/G3.md#peer-review-follow-up) |
 | T4.0 | Independent ranking fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W3, advisor APPROVE (46 cases, 0 mismatches) |
-| T4.1a | Rules registration, song write, term statistics | B | Main session | T3.7, T0.3 | 🟨 | W9 candidate a9093a3, locally verified |
-| T4.1b | Line edits with revision guard | B | Main session | T4.1a | 🟨 | W10 candidate 40c45ea, locally verified |
-| T4.1c | Revision-safe backfill | B | Main session | T4.1a, T4.1b | 🟨 | W11 candidate 3719caf, locally verified |
+| T4.1a | Rules registration, song write, term statistics | B | Main session | T3.7, T0.3 | ✅ | W9 a9093a3, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
+| T4.1b | Line edits with revision guard | B | Main session | T4.1a | ✅ | W10 40c45ea, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
+| T4.1c | Revision-safe backfill | B | Main session | T4.1a, T4.1b | ✅ | W11 3719caf, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
 | T4.2a | Candidate SQL files and plan tests | B | Opus 5.5 | T0.2, T0.3 | ✅ | GPT 6.3 Astra (owner), review APPROVE |
-| T4.2b | Candidate executor | B | Main session | T4.2a, T4.1a, T3.7 | 🟨 | W10 candidate 8d6ceb5, locally verified |
-| T4.3 | Ranking, highlighting, ranking parity | A | Main session | T3.6, T3.7, T4.0 | 🟨 | W9 candidate 55ed638, locally verified |
-| T4.4a | Search service composition | D | Main session | T4.2b, T4.3, T4.1c | 🟨 | W12 candidate d556001, locally verified |
-| T4.4b | HTTP route, deadline, rate limit | D | Main session | T4.4a, T2.3 | 🟨 | W13 candidate 5774149, locally verified |
+| T4.2b | Candidate executor | B | Main session | T4.2a, T4.1a, T3.7 | ✅ | W10 8d6ceb5, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
+| T4.3 | Ranking, highlighting, ranking parity | A | Main session | T3.6, T3.7, T4.0 | ✅ | W9 55ed638, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
+| T4.4a | Search service composition | D | Main session | T4.2b, T4.3, T4.1c | ✅ | W12 d556001, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
+| T4.4b | HTTP route, deadline, rate limit | D | Main session | T4.4a, T2.3 | ✅ | W13 5774149, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
 | G3f | G3 final: opening-line spellings reach the candidate set | — | Advisor | T4.2b, Q.1 | ⬜ | |
 | T4.5 | Run D and decision-gate report | C | Opus 5.5 | T0.5, T4.4b, Q.6, G3f | ⬜ | |
 | T5.1 | Search UI, song context, feedback | D | Opus 5.5 | T4.4b | ⬜ | |

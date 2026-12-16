@@ -39,16 +39,21 @@ const EMPTY_STATS: TermStats = { song_count: 0, terms: [] };
 type QueryFixtureLine = {
   id: string;
   query: string;
+  stats: TermStats;
   expect?: QueryPlan<ByteSpan>;
+  expect_error?: string;
 };
 
-function loadQueryFixture(id: string): QueryPlan<ByteSpan> {
+function queryFixtures(): QueryFixtureLine[] {
   const path = join(ROOT, 'fixtures', 'queries', 'v1.jsonl');
-  const lines = readFileSync(path, 'utf8')
+  return readFileSync(path, 'utf8')
     .split('\n')
-    .filter((l) => l !== '');
-  for (const raw of lines) {
-    const parsed = JSON.parse(raw) as QueryFixtureLine;
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as QueryFixtureLine);
+}
+
+function loadQueryFixture(id: string): QueryPlan<ByteSpan> {
+  for (const parsed of queryFixtures()) {
     if (parsed.id === id && parsed.expect !== undefined) {
       return parsed.expect;
     }
@@ -222,6 +227,30 @@ describe('T3.7 search exports: core acceptance tests', () => {
         evidence: ['elision_variant'],
       },
     });
+  });
+
+  test('query fixture byte offsets map to JS indices in the original input', () => {
+    // Independent of the Rust conversion shared by the two parity adapters.
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    for (const { id, query, stats, expect: native, expect_error } of queryFixtures()) {
+      const result = planQuery(query, 1, stats);
+      if (expect_error) {
+        expect(result, id).toMatchObject({ ok: false, error: { code: expect_error } });
+        continue;
+      }
+      expect(result.ok, id).toBe(true);
+      // C17 allows partial expectations. Check every supplied token span.
+      if (!result.ok || !native?.tokens) continue;
+      const bytes = Buffer.from(query);
+      const offset = (i: number) => decoder.decode(bytes.subarray(0, i)).length;
+      expect(result.value.tokens, id).toHaveLength(native.tokens.length);
+      native.tokens.forEach(({ span }, index) => {
+        if (!span) return;
+        expect(result.value.tokens[index]?.span, id).toEqual({
+          start: offset(span.start), end: offset(span.end), unit: 'utf16',
+        });
+      });
+    }
   });
 
   test('span unit other than byte or utf16 gives InvalidInput', () => {

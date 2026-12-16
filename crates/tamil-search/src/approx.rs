@@ -48,8 +48,8 @@ fn find(pattern: &[u8], text: &[u8], used: &[bool], from: usize) -> Option<Range
 
 /// Expand skeleton hits to the original C4 tokens. C7 may assign one
 /// character to units on both sides of a token boundary (CR-8).
-fn highlights(line: &str, hits: &[Range<usize>]) -> Vec<ByteSpan> {
-    let normalized = normalize(line, RulesVersion::V1);
+fn highlights(line: &str, hits: &[Range<usize>], version: RulesVersion) -> Vec<ByteSpan> {
+    let normalized = normalize(line, version);
     let (roman, units) = roman_key_indexed(&normalized.text);
     let (_, provenance) = roman_skeleton_indexed(&roman, &units);
     let (letters, _) = letters(&normalized.text);
@@ -93,6 +93,7 @@ pub(crate) struct Approx {
 }
 
 pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) -> Option<Approx> {
+    let version = RulesVersion::try_from(plan.rules_version).ok()?;
     let distance = candidate.skeleton_distance_bp?;
     let text = candidate.keys.roman_skeleton.as_bytes();
     let mut used = vec![false; text.len()];
@@ -157,7 +158,7 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
     Some(Approx {
         score,
         evidence,
-        spans: highlights(&candidate.original_text, &hits),
+        spans: highlights(&candidate.original_text, &hits, version),
     })
 }
 

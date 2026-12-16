@@ -171,7 +171,15 @@ fn evidence_table() {
 }
 #[test]
 fn elision_variant_weights_use_max_source_idf() {
-    assert_eq!(run(39).results[0].score, 5004);
+    let mut case = input(39);
+    let expected = rank(&case.plan, &case.candidates);
+    assert_eq!(expected.results[0].score, 5004);
+    assert!(expected.results[0].evidence.contains(&RareTerm));
+    // CR-9: the second source can carry the larger weight on elision.
+    let (head, tail) = case.plan.fragments.split_at_mut(1);
+    std::mem::swap(&mut head[0].idf_bp, &mut tail[0].idf_bp);
+    std::mem::swap(&mut head[0].ubiquitous, &mut tail[0].ubiquitous);
+    assert_eq!(rank(&case.plan, &case.candidates), expected);
 }
 #[test]
 fn invalid_alias_span_ignored() {

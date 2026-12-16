@@ -1,4 +1,17 @@
 {
   "extends": "../../../tsconfig.base.json",
-  "include": ["src", "test", "tests", "*.ts"]
+  "include": [
+    "db",
+    "search",
+    "test",
+    "tests",
+    "*.ts"
+  ],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "types": [
+      "node"
+    ]
+  }
 }

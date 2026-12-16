@@ -5,11 +5,22 @@
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
   },
   "devDependencies": {
+    "@pg-tamil/sql": "workspace:*",
     "@types/node": "catalog:",
+    "@types/pg": "8.23.1",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "exports": {
+    "./db/*": "./db/*.ts"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.2",
+    "@pg-tamil/wasm": "workspace:*",
+    "pg": "8.23.1"
   }
 }

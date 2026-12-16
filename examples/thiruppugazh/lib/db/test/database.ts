@@ -15,7 +15,7 @@ export async function openDatabase() {
     if (!process.env.PGBOUNCER_URL) url.port = '64317';
     url.pathname = new URL(db.url).pathname;
     const pool = new pg.Pool({ connectionString: url.href, max: 2 });
-    return { pool, async close() { await pool.end(); await db.drop(); } };
+    return { pool, url: url.href, async close() { await pool.end(); await db.drop(); } };
   } catch (err) {
     await db.drop();
     throw err;

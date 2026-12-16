@@ -228,6 +228,21 @@ describe('T3.7 search exports: core acceptance tests', () => {
     });
   });
 
+  test('verify agrees on every complete native plan and its UTF-16 equivalent', () => {
+    let verified = 0;
+    for (const { id, query, stats, expect: native } of queryFixtures()) {
+      if (!native) continue;
+      const planned = planQuery(query, RULES_VERSION, stats);
+      expect(planned.ok, id).toBe(true);
+      if (!planned.ok) continue;
+      const byteResult = verify(native, query);
+      expect(byteResult.ok, id).toBe(true);
+      expect(verify(planned.value, query), id).toEqual(byteResult);
+      verified++;
+    }
+    expect(verified).toBeGreaterThanOrEqual(43);
+  });
+
   test('query fixture byte offsets map to JS indices in the original input', () => {
     // Independent of the Rust conversion shared by the two parity adapters.
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });

@@ -94,7 +94,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T3.5 | Document keys, song terms, `TermStats` | A | Opus 5.5 | T3.0, T3.1, T3.2, T3.3 | ✅ | W5; Gemini APPROVE, Astra CHANGES; native JSON and boundary test by orchestrator |
 | T3.4 | Query plan and bounded variants | A | Opus 5.5 | T3.5, T3.0 | ✅ | W6; Gemini APPROVE, Astra CHANGES (elision join normalized by orchestrator) |
 | T3.6 | Verified tiers and letter alignment | A | Opus 5.5 | T3.4 | ✅ | W7; Gemini and Astra CHANGES, fixed by orchestrator (KMP scans, required Option fields) |
-| T3.7 | WASM search exports and parity | D | Opus 5.5 | T3.6, T2.2 | ⬜ | |
+| T3.7 | WASM search exports and parity | D | Gemini 4 Carbon | T3.6, T2.2 | 🟦 | W8, [T3.7 · WASM search exports and parity](t3-thread://v2/0b9cc5c5-2b65-46a6-af82-cca1cb92fa12/thread:delegated-task:command%3Amcp%3Ac8b285e2-c603-4247-8825-02bb8e31dcac%3Adelegate-task%3Af7d9aa15-1e4d-4b68-826c-d06f80643029) |
 | T4.0 | Independent ranking fixtures | T | Gemini 4 Neon | T0.1 | ✅ | W3, advisor APPROVE (46 cases, 0 mismatches) |
 | T4.1a | Rules registration, song write, term statistics | B | Opus 5.5 | T3.7, T0.3 | ⬜ | |
 | T4.1b | Line edits with revision guard | B | Opus 5.5 | T4.1a | ⬜ | |

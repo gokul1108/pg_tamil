@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "jsx": "preserve",
     "lib": ["DOM", "DOM.Iterable", "ES2024"],
+    "allowImportingTsExtensions": true,
     "allowJs": false,
     "plugins": [{ "name": "next" }]
   },

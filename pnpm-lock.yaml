@@ -112,6 +112,9 @@ importers:
 
   examples/thiruppugazh/app:
     dependencies:
+      '@pg-tamil/lib':
+        specifier: workspace:*
+        version: link:../lib
       '@pg-tamil/wasm':
         specifier: workspace:*
         version: link:../../../bindings/wasm
@@ -125,6 +128,12 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@pg-tamil/importer':
+        specifier: workspace:*
+        version: link:../importer
+      '@pg-tamil/sql':
+        specifier: workspace:*
+        version: link:../../../sql
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.66.0

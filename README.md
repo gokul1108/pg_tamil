@@ -64,7 +64,8 @@ Search has a three-second deadline. Configure the reader's database statement ti
 separately to bound SQL already in progress. The per-IP limit of 30 requests per minute
 uses an in-memory token bucket in each Node process. The trusted proxy must overwrite
 `X-Forwarded-For` or append the client address as the last entry. Requests with no valid
-address share a bucket.
+address share a bucket. Each process keeps up to 10,000 addresses. Evicting the least recently used
+address resets its allowance when it returns.
 
 See the [G3 evidence and reader protocol](docs/gates/G3.md) for the separate pilot check.
 

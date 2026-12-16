@@ -382,6 +382,28 @@ describe('T3.7 search exports: contract edge cases and C12 safety', () => {
     });
   });
 
+  test('verify and rank reject a plan for an unknown rules version', () => {
+    const future = { ...loadQueryFixture('qry-001'), rules_version: 2 };
+    const expected = { ok: false, error: { code: 'UnknownRulesVersion', version: 2 } };
+    expect(verify(future, OPENING_LINE)).toEqual(expected);
+    expect(rank(future, [])).toEqual(expected);
+  });
+
+  test('enum fields in plans and candidates must be strings', () => {
+    const plan = loadQueryFixture('qry-001');
+    const invalid = { ok: false, error: { code: 'InvalidInput' } };
+    const scripts = [{ tamil: null }] as unknown as QueryPlan['scripts'];
+    expect(verify({ ...plan, scripts }, OPENING_LINE)).toMatchObject(invalid);
+    const variant = { ...plan.compact_patterns[0]!, kind: { literal: null } };
+    const compact_patterns = [variant] as unknown as QueryPlan['compact_patterns'];
+    expect(verify({ ...plan, compact_patterns }, OPENING_LINE)).toMatchObject(invalid);
+    const candidate = c18CandidateE({ start: 0, end: 33, unit: 'byte' });
+    const branch = { e: null } as unknown as Candidate['branch'];
+    expect(rank(plan, [{ ...candidate, branch }])).toMatchObject(invalid);
+    Object.assign(candidate.alias!, { matched_by: { skeleton: null } });
+    expect(rank(plan, [candidate])).toMatchObject(invalid);
+  });
+
   test('verify handles decomposed+ZWJ UTF-16 spans, non-matches (null), and bad byte token spans', () => {
     // Review focus #1: `க\u0BC6\u200D\u0BBEடு முருகா` -> `கொடு` spans 6 UTF-16 code units [0, 6).
     const p = planQuery('கொடு', 1, EMPTY_STATS);

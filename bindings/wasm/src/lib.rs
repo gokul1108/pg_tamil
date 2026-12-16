@@ -437,13 +437,22 @@ fn parse_plan_value(mut val: Value) -> Result<QueryPlan, WasmError> {
         .ok_or_else(|| invalid_input("plan.original must be a string"))?
         .to_owned();
 
-    // Reject positional arrays for nested structs before serde deserialization.
+    // Serde also accepts externally tagged objects for unit variants and
+    // positional arrays for structs. The wire format uses strings and records.
+    if let Some(scripts) = obj.get("scripts").and_then(Value::as_array)
+        && !scripts.iter().all(Value::is_string)
+    {
+        return Err(invalid_input("scripts must contain strings"));
+    }
     for list_key in ["compact_patterns", "skeleton_variants"] {
         if let Some(variants) = obj.get(list_key).and_then(Value::as_array) {
             for variant in variants {
                 let v_obj = variant
                     .as_object()
                     .ok_or_else(|| invalid_input(format!("{list_key} items must be objects")))?;
+                if !v_obj.get("kind").is_some_and(Value::is_string) {
+                    return Err(invalid_input("variant.kind must be a string"));
+                }
                 if let Some(v_toks) = v_obj.get("tokens").and_then(Value::as_array) {
                     for vt in v_toks {
                         let vt_obj = vt
@@ -519,8 +528,10 @@ fn parse_plan_value(mut val: Value) -> Result<QueryPlan, WasmError> {
         span_obj.insert("unit".to_owned(), Value::from("byte"));
     }
 
-    serde_json::from_value::<QueryPlan>(val)
-        .map_err(|e| invalid_input(format!("invalid QueryPlan: {e}")))
+    let plan = serde_json::from_value::<QueryPlan>(val)
+        .map_err(|e| invalid_input(format!("invalid QueryPlan: {e}")))?;
+    RulesVersion::try_from(plan.rules_version)?;
+    Ok(plan)
 }
 
 fn parse_candidates_arg(candidates: &JsValue) -> Result<Vec<Candidate>, WasmError> {
@@ -542,6 +553,9 @@ fn parse_candidates_value(mut val: Value) -> Result<Vec<Candidate>, WasmError> {
         let cand_obj = cand
             .as_object_mut()
             .ok_or_else(|| invalid_input("candidate must be an object"))?;
+        if !cand_obj.get("branch").is_some_and(Value::is_string) {
+            return Err(invalid_input("candidate.branch must be a string"));
+        }
         if !cand_obj.get("keys").is_some_and(Value::is_object) {
             return Err(invalid_input("candidate.keys must be an object"));
         }
@@ -556,6 +570,9 @@ fn parse_candidates_value(mut val: Value) -> Result<Vec<Candidate>, WasmError> {
             None => return Err(invalid_input("candidate missing required field alias")),
             Some(Value::Null) => {}
             Some(Value::Object(alias_obj)) => {
+                if !alias_obj.get("matched_by").is_some_and(Value::is_string) {
+                    return Err(invalid_input("candidate.alias.matched_by must be a string"));
+                }
                 let span_obj = alias_obj
                     .get_mut("span")
                     .and_then(Value::as_object_mut)

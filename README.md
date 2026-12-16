@@ -40,6 +40,34 @@ pnpm -r test
 The local database credentials (`pgtamil`/`pgtamil`) are a throwaway for development only.
 Real credentials come from the environment and are never committed.
 
+## Try the search API
+
+After the development steps above, run the production route checks locally.
+
+```sh
+pnpm --filter @pg-tamil/app build
+pnpm --filter @pg-tamil/app test:e2e search
+```
+
+The runner creates a disposable database, imports the five-song sample with search keys,
+starts Next.js on port 3100, and removes the database afterward. Leave `DATABASE_URL`
+unset to use local Docker. The test for
+`GET /api/search?edition=pilot-edition&q=muthai%20tharu%20pathi` expects song 6, line 1
+with score 6873. Its UTF-16 highlight spans units 0 through 18, ending just before unit 19.
+
+To serve an imported edition, supply `DATABASE_URL_READER` and an `EDITION_REVISIONS`
+JSON map such as `{"pilot-edition":"2026-12-01"}` before starting the app. The
+[importer](examples/thiruppugazh/importer/src/cli.ts) uses `DATABASE_URL_WRITER`
+to populate both source rows and search keys. Keep writer credentials out of the search service.
+
+Search has a three-second deadline. Configure the reader's database statement timeout
+separately to bound SQL already in progress. The per-IP limit of 30 requests per minute
+uses an in-memory token bucket in each Node process. The trusted proxy must overwrite
+`X-Forwarded-For` or append the client address as the last entry. Requests with no valid
+address share a bucket.
+
+See the [G3 evidence and reader protocol](docs/gates/G3.md) for the separate pilot check.
+
 ## Licence
 
 Code is licensed under [Apache-2.0](LICENSE). Lyric text in fixtures is limited and marked; see

@@ -2,13 +2,13 @@
 // fallback or evaluation split participates in the Branch C retrieval check.
 import { parseArgs } from 'node:util';
 import pg from 'pg';
-import { migrate, testDatabase, withClient } from './db.ts';
-import { fromCsv } from '../benchmarks/thiruppugazh/labels/tools/src/fromCsv.ts';
-import { importEditionWithKeys } from '../examples/thiruppugazh/importer/src/importWithKeys.ts';
-import { BUNDLE_SHA256, planQuery, RULES_VERSION } from '../examples/thiruppugazh/lib/core.ts';
-import { loadTermStats } from '../examples/thiruppugazh/lib/db/stats.ts';
-import { analysisValue } from '../examples/thiruppugazh/lib/db/write.ts';
-import { fetchCandidates } from '../examples/thiruppugazh/lib/search/candidates.ts';
+import { migrate, testDatabase, withClient } from '@pg-tamil/sql/db';
+import { fromCsv } from '@pg-tamil/label-tools/from-csv';
+import { parseManifest } from '@pg-tamil/importer/source';
+import { importEditionWithKeys } from '@pg-tamil/importer/with-keys';
+import { BUNDLE_SHA256, planQuery, RULES_VERSION } from '@pg-tamil/wasm';
+import { loadTermStats } from '@pg-tamil/lib/db/stats';
+import { fetchCandidates } from '@pg-tamil/lib/search/candidates';
 
 type Line = { song_number: string; line_no: number };
 type Hit = Line & { branch: string; skeleton_distance_bp: number | null };
@@ -42,13 +42,21 @@ export async function measure(dir: string, queries: string[]) {
   const db = await testDatabase();
   const writer = new pg.Pool({ connectionString: db.url, options: '-c role=tamil_writer' });
   const reader = new pg.Pool({ connectionString: db.url, options: '-c role=tamil_reader -c statement_timeout=2000' });
+  for (const pool of [writer, reader]) {
+    pool.on('error', () => console.warn('Idle pilot database connection lost.'));
+  }
   try {
     await withClient(db.url, migrate);
     const { editionId, songs } = await importEditionWithKeys(writer, dir);
     const stats = await loadTermStats(reader, RULES_VERSION, editionId);
     const rows = [];
     for (const query of queries) {
-      const plan = analysisValue(planQuery(query, RULES_VERSION, stats));
+      const result = planQuery(query, RULES_VERSION, stats);
+      if (!result.ok) {
+        rows.push({ query, literal_skeleton: null, ...openingLine([]), error: result.error.code });
+        continue;
+      }
+      const plan = result.value;
       const hits = await fetchCandidates(reader, plan, RULES_VERSION, editionId);
       const literal = plan.skeleton_variants.find(v => v.kind === 'literal');
       rows.push({ query, literal_skeleton: literal?.text ?? null, ...openingLine(hits) });
@@ -66,12 +74,14 @@ export async function measure(dir: string, queries: string[]) {
 async function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: { edition: { type: 'string' } } });
   if (positionals.length !== 1 || !values.edition) throw new Error('Usage: pnpm gate:g3 <csv> --edition <dir>');
+  const pilot = await parseManifest(values.edition);
+  if (pilot.songs.length < 20) throw new Error('G3 requires the licensed 20-song pilot.');
   const labels = await fromCsv(positionals[0]!, values.edition);
   const readers = checkSpellings(labels);
   const { songs, rows } = await measure(values.edition, labels.map(l => l.query)).catch(() => {
     throw new Error('G3 measurement failed. Check local PostgreSQL, pilot import and query inputs.');
   });
-  if (songs < 20) throw new Error('G3 requires the licensed 20-song pilot.');
+  if (songs !== pilot.songs.length) throw new Error('Pilot size changed during measurement.');
   console.log(JSON.stringify({
     edition: labels[0]!.edition_code, revision: labels[0]!.edition_revision,
     rules_version: RULES_VERSION, bundle_sha256: BUNDLE_SHA256, readers, songs,

@@ -57,6 +57,7 @@ jobs:
         run: pnpm labels:freeze-check
       - run: wasm-pack build bindings/wasm --target nodejs --release
       - run: pnpm --filter @pg-tamil/wasm exec tsc --noEmit
+      - run: pnpm --filter @pg-tamil/lib --filter @pg-tamil/importer typecheck
       - run: pnpm -r --filter "!@pg-tamil/sql" test
 
   sql:
@@ -118,8 +119,7 @@ jobs:
         with:
           tool: wasm-pack@0.15.1
       - run: pnpm install --frozen-lockfile
-      # Native (parity-gen) and WASM outputs over every fixture directory that
-      # has a handler, compared byte for byte (T2.2; T3.7, T4.3 add handlers).
+      # Compare native and WASM output for Unicode, keys, queries and ranking.
       - run: bindings/wasm/scripts/parity.sh
 
   e2e:

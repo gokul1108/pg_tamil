@@ -12,6 +12,7 @@
     "test": "pnpm -r test",
     "db:up": "docker compose -f docker/compose.yml up -d --wait",
     "db:down": "docker compose -f docker/compose.yml down -v",
+    "pregate:g3": "pnpm --filter @pg-tamil/lib build",
     "gate:g3": "node scripts/check-g3.ts",
     "locale-gate": "node scripts/locale-gate.ts",
     "labels:from-csv": "node benchmarks/thiruppugazh/labels/tools/src/fromCsv.ts",
@@ -21,6 +22,11 @@
     "labels:validate": "node benchmarks/thiruppugazh/labels/tools/src/validate.ts"
   },
   "devDependencies": {
+    "@pg-tamil/importer": "workspace:*",
+    "@pg-tamil/label-tools": "workspace:*",
+    "@pg-tamil/lib": "workspace:*",
+    "@pg-tamil/sql": "workspace:*",
+    "@pg-tamil/wasm": "workspace:*",
     "@types/node": "catalog:",
     "@types/pg": "8.23.1",
     "pg": "8.23.1",

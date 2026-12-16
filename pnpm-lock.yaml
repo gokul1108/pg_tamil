@@ -38,6 +38,21 @@ importers:
 
   .:
     devDependencies:
+      '@pg-tamil/importer':
+        specifier: workspace:*
+        version: link:examples/thiruppugazh/importer
+      '@pg-tamil/label-tools':
+        specifier: workspace:*
+        version: link:benchmarks/thiruppugazh/labels/tools
+      '@pg-tamil/lib':
+        specifier: workspace:*
+        version: link:examples/thiruppugazh/lib
+      '@pg-tamil/sql':
+        specifier: workspace:*
+        version: link:sql
+      '@pg-tamil/wasm':
+        specifier: workspace:*
+        version: link:bindings/wasm
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5

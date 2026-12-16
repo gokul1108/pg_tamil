@@ -9,6 +9,7 @@
     "prepare": "pnpm run build",
     "pretest": "pnpm run build",
     "test": "vitest run",
+    "pretypecheck": "pnpm run build",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {

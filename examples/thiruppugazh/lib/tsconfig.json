@@ -3,6 +3,7 @@
   "include": [
     "db",
     "search",
+    "scripts",
     "test",
     "tests",
     "*.ts"

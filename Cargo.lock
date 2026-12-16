@@ -299,8 +299,10 @@ dependencies = [
 name = "pg-tamil-wasm"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "serde",
  "serde-wasm-bindgen",
+ "serde_json",
  "tamil-core",
  "tamil-search",
  "wasm-bindgen",

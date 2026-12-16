@@ -52,8 +52,8 @@ describe('analysis exports', () => {
 
   test('RULES_VERSION is 1', () => {
     expect(RULES_VERSION).toBe(1);
-    // C13: no bundle until T3.4.
-    expect(BUNDLE_SHA256).toBe('');
+    // C13 / T3.7: BUNDLE_SHA256 carries the real SHA-256 hex digest of the v1 bundle.
+    expect(BUNDLE_SHA256).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 

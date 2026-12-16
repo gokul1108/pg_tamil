@@ -1,4 +1,4 @@
-//! Parity generator (T2.2, C17 "Parity output").
+//! Parity generator (T2.2, T3.7; C17 "Parity output").
 //!
 //! `cargo run -p parity-gen -- <fixtures root> <out dir>`
 //!
@@ -12,16 +12,17 @@
 //!
 //! `bindings/wasm/test/parity.test.ts` writes the same tree for the WASM
 //! adapter and compares the two byte for byte. Adding a fixture directory
-//! (T3.7 `keys`/`queries`, T4.3 `ranking`) means adding a [`Handler`] to
-//! [`HANDLERS`] here and the matching entry to `HANDLERS` in that test.
+//! (T4.3 `ranking`) means adding a [`Handler`] to [`HANDLERS`] here and the
+//! matching entry to `HANDLERS` in that test.
 
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tamil_core::{AnalysisError, RulesVersion, span};
+use tamil_search::{QueryPlan, TermStats};
 
 /// Runs one fixture case and returns its result, already in boundary JSON.
 type CaseFn = fn(&Value) -> Result<Value, String>;
@@ -34,14 +35,24 @@ struct Handler {
 
 /// Every fixture subdirectory parity covers. Must match `HANDLERS` in
 /// `bindings/wasm/test/parity.test.ts`.
-const HANDLERS: &[Handler] = &[Handler {
-    dir: "unicode",
-    files: &[
-        ("normalize.jsonl", normalize_case),
-        ("letters.jsonl", letters_case),
-        ("tokens.jsonl", tokens_case),
-    ],
-}];
+const HANDLERS: &[Handler] = &[
+    Handler {
+        dir: "keys",
+        files: &[("v1.jsonl", keys_case)],
+    },
+    Handler {
+        dir: "queries",
+        files: &[("v1.jsonl", queries_case)],
+    },
+    Handler {
+        dir: "unicode",
+        files: &[
+            ("normalize.jsonl", normalize_case),
+            ("letters.jsonl", letters_case),
+            ("tokens.jsonl", tokens_case),
+        ],
+    },
+];
 
 /// Rules version used for every parity case (C1).
 const V1: RulesVersion = RulesVersion::V1;
@@ -191,10 +202,14 @@ fn case_id(c: &Value) -> String {
     }
 }
 
-fn input(c: &Value) -> Result<&str, String> {
-    c.get("input")
+fn str_field<'a>(c: &'a Value, name: &str) -> Result<&'a str, String> {
+    c.get(name)
         .and_then(Value::as_str)
-        .ok_or_else(|| "case has no string input".to_owned())
+        .ok_or_else(|| format!("case has no string {name}"))
+}
+
+fn input(c: &Value) -> Result<&str, String> {
+    str_field(c, "input")
 }
 
 /// The C12 envelope, as the WASM exports return it.
@@ -253,6 +268,61 @@ fn tokens_case(c: &Value) -> Result<Value, String> {
         tokens.push(Value::Object(m));
     }
     envelope::<Vec<Value>>(Ok(tokens))
+}
+
+// ---- keys & queries ----
+
+/// C9: document keys of `line`.
+fn keys_case(c: &Value) -> Result<Value, String> {
+    let line = str_field(c, "line")?;
+    envelope(tamil_search::line_keys(line, V1))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireStats {
+    song_count: u32,
+    terms: Vec<(String, u32)>,
+}
+
+/// C8: query plan of `query` and `stats`, with UTF-16 token spans into `original` (C18).
+fn queries_case(c: &Value) -> Result<Value, String> {
+    let query = str_field(c, "query")?;
+    let stats_val = c
+        .get("stats")
+        .ok_or_else(|| "case has no stats".to_owned())?;
+    if !stats_val.is_object() {
+        return Err("case stats must be an object".to_owned());
+    }
+    let wire: WireStats =
+        serde_json::from_value(stats_val.clone()).map_err(|e| format!("invalid stats: {e}"))?;
+    let plan = match TermStats::new(wire.song_count, wire.terms) {
+        Ok(stats) => tamil_search::plan_query(query, V1, &stats),
+        Err(e) => Err(e),
+    };
+    let boundary = match plan {
+        Ok(plan) => Ok(boundary_plan(&plan)?),
+        Err(e) => Err(e),
+    };
+    envelope(boundary)
+}
+
+fn boundary_plan(plan: &QueryPlan) -> Result<Value, String> {
+    let mut v = to_value(plan)?;
+    let tokens = v
+        .get_mut("tokens")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| "serialized QueryPlan has no tokens array".to_owned())?;
+    for (tok_val, tok) in tokens.iter_mut().zip(&plan.tokens) {
+        let obj = tok_val
+            .as_object_mut()
+            .ok_or_else(|| "serialized Token is not an object".to_owned())?;
+        obj.insert(
+            "span".to_owned(),
+            utf16_span(&plan.original, tok.start, tok.end),
+        );
+    }
+    Ok(v)
 }
 
 // ---- canonical JSON ----
@@ -374,6 +444,30 @@ mod tests {
         assert!(line.starts_with(
             r#"{"ok":true,"value":[{"script":"tamil","span":{"end":11,"start":0,"unit":"utf16"},"text":"முத்தைத்தரு"},{"script":"tamil","span":{"end":19,"start":12,"unit":"utf16"}"#
         ));
+    }
+
+    #[test]
+    fn keys_and_queries_cases_emit_boundary_json_and_errors() {
+        let kc: Value = serde_json::from_str(r#"{"line":"தமிழ்"}"#).unwrap();
+        assert_eq!(
+            canon(&keys_case(&kc).unwrap()).unwrap(),
+            r#"{"ok":true,"value":{"compact_ascii":"tamiz","normalized":"தமிழ்","roman_key":"thamizh","roman_skeleton":"tamil"}}"#
+        );
+
+        let qc: Value =
+            serde_json::from_str(r#"{"query":"முத்தை தரு","stats":{"song_count":0,"terms":[]}}"#)
+                .unwrap();
+        let qv = queries_case(&qc).unwrap();
+        assert_eq!(qv["ok"], true);
+        assert_eq!(qv["value"]["tokens"][0]["span"]["unit"], "utf16");
+        assert_eq!(qv["value"]["tokens"][0]["span"]["end"], 6);
+
+        let empty_qc: Value =
+            serde_json::from_str(r#"{"query":"   ","stats":{"song_count":0,"terms":[]}}"#).unwrap();
+        assert_eq!(
+            canon(&queries_case(&empty_qc).unwrap()).unwrap(),
+            r#"{"error":{"code":"EmptyQuery"},"ok":false}"#
+        );
     }
 
     // C12 / C18 error envelope shape.

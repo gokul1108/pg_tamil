@@ -55,10 +55,17 @@ fn highlights(line: &str, hits: &[Range<usize>], version: RulesVersion) -> Vec<B
     let (letters, _) = letters(&normalized.text);
     let mut touched = vec![false; letters.len()];
     for hit in hits {
-        for range in provenance.get(hit.clone()).unwrap_or_default() {
-            if let Some(slice) = touched.get_mut(range.clone()) {
-                slice.fill(true);
-            }
+        // C10 takes one enclosing interval per match. A token between
+        // matches is distinct from one absorbed inside a single match.
+        let units = provenance
+            .get(hit.clone())
+            .unwrap_or_default()
+            .iter()
+            .filter(|range| !range.is_empty())
+            .cloned()
+            .reduce(|a, b| a.start.min(b.start)..a.end.max(b.end));
+        if let Some(slice) = units.and_then(|range| touched.get_mut(range)) {
+            slice.fill(true);
         }
     }
     let mut spans: Vec<ByteSpan> = Vec::new();

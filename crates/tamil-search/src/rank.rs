@@ -201,17 +201,17 @@ pub fn rank_with_sources<'a>(
         let Some(hit) = line(plan, c) else {
             continue;
         };
-        let cost = c
-            .variant_index
-            .and_then(|i| plan.skeleton_variants.get(i))
-            .map(|v| v.cost);
-        let key = (
-            Reverse(hit.score),
-            hit.tier,
-            cost,
-            c.variant_index,
-            c.alias.as_ref().map(|a| a.alias_id),
-        );
+        // Retrieval metadata only breaks ties for the tier that used it.
+        let (variant, alias_id) = match hit.tier {
+            Tier::Approximate => (
+                c.variant_index
+                    .and_then(|i| plan.skeleton_variants.get(i).map(|v| (v.cost, i))),
+                None,
+            ),
+            Tier::Alias => (None, c.alias.as_ref().map(|a| a.alias_id)),
+            _ => (None, None),
+        };
+        let key = (Reverse(hit.score), hit.tier, variant, alias_id);
         // Do not overwrite on equality: input order is the last tie-breaker.
         if best.get(&c.line_id).is_none_or(|(prev, _, _)| key < *prev) {
             best.insert(c.line_id, (key, hit, c.original_text.as_str()));

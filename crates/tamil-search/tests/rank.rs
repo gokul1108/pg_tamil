@@ -191,3 +191,56 @@ fn compact_alias_on_mixed_query_not_alias_tier() {
     assert_eq!(r.results.len(), 1);
     assert_eq!(r.results[0].line_id, 6002);
 }
+
+#[test]
+fn one_skeleton_match_encloses_intervening_tokens_but_two_matches_do_not() {
+    for middle in ["12", "h"] {
+        let text = format!("முருகன் {middle} வழிபாடு");
+        let mut candidate = input(7).candidates.remove(0);
+        candidate.original_text = text.clone();
+        candidate.keys = tamil_search::line_keys(&text, RulesVersion::V1).unwrap();
+        candidate.skeleton_distance_bp = Some(0);
+        let spans = |query: &str| {
+            let plan = plan_query(query, RulesVersion::V1, &TermStats::empty()).unwrap();
+            rank(&plan, std::slice::from_ref(&candidate))
+                .results
+                .remove(0)
+                .spans
+        };
+        assert_eq!(spans("muruganvazhipaadu"), [ByteSpan::from(0..text.len())]);
+        let last = text.find("வழிபாடு").unwrap();
+        assert_eq!(
+            spans("murugan vazhipaadu"),
+            [
+                ByteSpan::from(0.."முருகன்".len()),
+                ByteSpan::from(last..text.len())
+            ]
+        );
+    }
+}
+
+#[test]
+fn verified_ties_use_input_order_even_across_branches() {
+    let mut case = input(1);
+    let mut earlier = case.candidates[0].clone();
+    earlier.branch = tamil_search::Branch::C;
+    earlier.variant_index = Some(0);
+    earlier.skeleton_distance_bp = Some(0);
+    case.candidates[0].source_revision = 2;
+    case.candidates.insert(0, earlier);
+    let first = rank(&case.plan, &case.candidates);
+    assert_eq!(first.results[0].tier, Tier::ExactOriginal);
+    assert_eq!(first.results[0].source_revision, 1);
+    case.candidates.reverse();
+    assert_eq!(
+        rank(&case.plan, &case.candidates).results[0].source_revision,
+        2
+    );
+}
+
+#[test]
+fn alias_tie_break_ignores_unrelated_variant_index() {
+    let mut case = input(26);
+    case.candidates[1].variant_index = Some(0);
+    assert_eq!(rank(&case.plan, &case.candidates), run(26));
+}

@@ -1,4 +1,4 @@
-// T3.7: WASM search exports, C12 span input, bundle digest and rank stub
+// T3.7: WASM search exports, C12 span input, bundle digest and rank inputs
 // (C1, C4, C8–C10, C12, C13, C18).
 //
 // All golden values come from contracts.md or fixtures/queries/v1.jsonl,
@@ -21,7 +21,6 @@ import {
   type LineKeys,
   type QueryPlan,
   type QueryPlanInput,
-  type Ranking,
   type Result,
   type TermStats,
   type Verified,
@@ -470,17 +469,18 @@ describe('T3.7 search exports: contract edge cases and C12 safety', () => {
     }
   });
 
-  test('rank stub returns NotImplemented on valid byte/utf16 candidates (including unconvertible utf16 alias spans) and InvalidInput on bad inputs', () => {
+  test('rank accepts byte and UTF-16 candidates and rejects unsafe IDs', () => {
     const p = planQuery('muthai tharu pathi', 1, EMPTY_STATS);
     expect(p.ok).toBe(true);
     if (!p.ok) return;
 
-    const notImpl: Result<Ranking> = { ok: false, error: { code: 'NotImplemented' } };
-    expect(rank(p.value, [])).toEqual(notImpl);
+    expect(rank(p.value, [])).toEqual({
+      ok: true, value: { status: 'no_confident_match', results: [], songs: [], suggestions: [] },
+    });
 
     // C12: valid Branch C, byte-span Branch E, utf16-span Branch E, AND unconvertible
     // utf16 alias spans (inside surrogate pair or past end) are accepted without error
-    // by the input adapter, reaching the NotImplemented stub.
+    // by the input adapter. The invalid spans cannot qualify for the alias tier.
     const candidates: Candidate[] = [
       c18CandidateC(),
       c18CandidateE({ start: 0, end: 33, unit: 'byte' }),
@@ -489,7 +489,7 @@ describe('T3.7 search exports: contract edge cases and C12 safety', () => {
       c18CandidateE({ start: 0, end: 999, unit: 'utf16' }), // past end in UTF-16
       c18CandidateE({ start: 5, end: 2, unit: 'byte' }), // reversed alias byte span
     ];
-    expect(rank(p.value, candidates)).toEqual(notImpl);
+    for (const candidate of candidates) expect(rank(p.value, [candidate]).ok).toBe(true);
 
     // General conventions: adapters reject i64 IDs above 2^53 - 1.
     const unsafeId = c18CandidateC();
@@ -515,10 +515,7 @@ describe('T3.7 search exports: contract edge cases and C12 safety', () => {
     expect(verify(p.value, lone).ok).toBe(true);
 
     expect(() => rank(p.value, [c18CandidateE({ start: 0, end: 1, unit: 'utf16' }, lone)])).not.toThrow();
-    expect(rank(p.value, [c18CandidateE({ start: 0, end: 1, unit: 'utf16' }, lone)])).toEqual({
-      ok: false,
-      error: { code: 'NotImplemented' },
-    });
+    expect(rank(p.value, [c18CandidateE({ start: 0, end: 1, unit: 'utf16' }, lone)]).ok).toBe(true);
   });
 
   test('invalid nesting is rejected before traversing shared subtrees', () => {

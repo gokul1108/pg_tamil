@@ -106,7 +106,11 @@ fn find_aligned(text: &str, conjuncts: &[Range<usize>], pattern: &str) -> Option
 
 /// The leftmost occurrence of `pattern` in `code` that starts and ends on
 /// `CodeUnit` boundaries, as the indices of its first and last code units.
-fn find_compact(code: &str, units: &[CodeUnit], pattern: &str) -> Option<(usize, usize)> {
+pub(crate) fn find_compact(
+    code: &str,
+    units: &[CodeUnit],
+    pattern: &str,
+) -> Option<(usize, usize)> {
     occurrences(code.as_bytes(), pattern.as_bytes()).find_map(|start| {
         let first = units.partition_point(|u| u.code.start < start);
         if units.get(first)?.code.start != start {

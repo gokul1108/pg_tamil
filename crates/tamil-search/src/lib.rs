@@ -33,3 +33,7 @@ pub use types::{
     AliasHit, AliasMatch, Branch, ByteSpan, Candidate, Evidence, MatchKind, RankStatus, RankedLine,
     RankedSong, Ranking, Tier, Verified,
 };
+
+mod approx;
+mod rank;
+pub use rank::rank;

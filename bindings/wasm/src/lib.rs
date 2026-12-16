@@ -13,8 +13,12 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use tamil_core::{AnalysisError, RulesVersion, Script, span};
-use tamil_search::{Candidate, Evidence, Fragment, QueryPlan, TermStats, Tier, Variant, Verified};
+use tamil_search::{
+    Candidate, Evidence, Fragment, MatchKind, QueryPlan, RankStatus, RankedLine, RankedSong,
+    TermStats, Tier, Variant, Verified,
+};
 use wasm_bindgen::{JsCast, prelude::*};
 
 /// Maximum JS array length accepted on input (large enough for 65,536-byte
@@ -111,16 +115,81 @@ pub fn verify(plan_json: JsValue, original_line: JsValue) -> JsValue {
     })())
 }
 
-/// C10 ranking stub for T3.7 (replaced in T4.3).
-/// Validates `plan_json` and `candidates` (converting `"byte"` and `"utf16"`
-/// spans per C12) before returning `NotImplemented`.
+/// C10 ranking with C18 highlights into each winning line's original text.
 #[wasm_bindgen]
 pub fn rank(plan_json: JsValue, candidates: JsValue) -> JsValue {
-    envelope::<()>((|| {
-        let _plan = parse_plan_arg(&plan_json)?;
-        let _candidates = parse_candidates_arg(&candidates)?;
-        Err(WasmError::Adapter(AdapterError::NotImplemented))
+    envelope((|| {
+        let plan = parse_plan_arg(&plan_json)?;
+        let candidates = parse_candidates_arg(&candidates)?;
+        let ranked = tamil_search::rank(&plan, &candidates);
+        // Separate SQL branches can observe different revisions during an edit.
+        let originals: BTreeMap<_, _> = candidates
+            .iter()
+            .map(|c| ((c.line_id, c.source_revision), c.original_text.as_str()))
+            .collect();
+        let boundary = |line: RankedLine| {
+            let text = originals
+                .get(&(line.line_id, line.source_revision))
+                .ok_or_else(|| invalid_input("ranked line has no source"))?;
+            let spans = line
+                .spans
+                .into_iter()
+                .map(|span| Utf16Span {
+                    start: span::bytes_to_utf16(text, span.start),
+                    end: span::bytes_to_utf16(text, span.end),
+                    unit: "utf16",
+                })
+                .collect();
+            Ok(BoundaryLine {
+                line_id: line.line_id,
+                song_id: line.song_id,
+                song_number: line.song_number,
+                line_no: line.line_no,
+                source_revision: line.source_revision,
+                tier: line.tier,
+                match_kind: line.match_kind,
+                score: line.score,
+                spans,
+                evidence: line.evidence,
+            })
+        };
+        Ok(BoundaryRanking {
+            status: ranked.status,
+            results: ranked
+                .results
+                .into_iter()
+                .map(boundary)
+                .collect::<Result<_, WasmError>>()?,
+            songs: ranked.songs,
+            suggestions: ranked
+                .suggestions
+                .into_iter()
+                .map(boundary)
+                .collect::<Result<_, WasmError>>()?,
+        })
     })())
+}
+
+#[derive(Serialize)]
+struct BoundaryRanking {
+    status: RankStatus,
+    results: Vec<BoundaryLine>,
+    songs: Vec<RankedSong>,
+    suggestions: Vec<BoundaryLine>,
+}
+
+#[derive(Serialize)]
+struct BoundaryLine {
+    line_id: i64,
+    song_id: i64,
+    song_number: String,
+    line_no: i32,
+    source_revision: i32,
+    tier: Tier,
+    match_kind: MatchKind,
+    score: u16,
+    spans: Vec<Utf16Span>,
+    evidence: Vec<Evidence>,
 }
 
 /// A C4 token in boundary JSON: `{"text", "script", "span": {…, "unit": "utf16"}}`.
@@ -230,7 +299,6 @@ fn boundary_verified(original_line: &str, v: Verified) -> BoundaryVerified {
 #[serde(tag = "code")]
 enum AdapterError {
     InvalidInput { message: String },
-    NotImplemented,
 }
 
 /// Every error an export can return. Each variant serializes through its own

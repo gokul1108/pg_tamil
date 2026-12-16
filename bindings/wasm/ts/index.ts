@@ -13,8 +13,7 @@ export type ErrorCode =
   | 'InputTooLarge'
   | 'UnknownRulesVersion'
   | 'StatsInvalid'
-  | 'InvalidInput'
-  | 'NotImplemented';
+  | 'InvalidInput';
 
 export type WasmError = { code: ErrorCode | (string & {}); [k: string]: unknown };
 export type Result<T> = { ok: true; value: T } | { ok: false; error: WasmError };
@@ -213,7 +212,7 @@ export function verify(planJson: QueryPlanInput, originalLine: string): Result<V
   return wasm.verify(planJson, originalLine) as Result<Verified | null>;
 }
 
-/** C10 candidate ranking (stubbed as `NotImplemented` until T4.3), accepting `'byte'` or `'utf16'` spans. */
+/** C10 candidate ranking, accepting `'byte'` or `'utf16'` spans. */
 export function rank(planJson: QueryPlanInput, candidates: CandidateInput[]): Result<Ranking> {
   return wasm.rank(planJson, candidates) as Result<Ranking>;
 }

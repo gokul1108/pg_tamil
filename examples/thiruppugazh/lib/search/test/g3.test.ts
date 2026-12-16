@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { sample } from '../../db/test/database.ts';
-import { checkSpellings, measure, openingLine } from '../../scripts/check-g3.ts';
+import { checkSpellings, measure, openingLine } from '../../../../../scripts/check-g3.ts';
 
 const spellings = Array.from({ length: 10 }, (_, i) => ({
   query: 'query ' + i, annotator: 'reader-' + (i % 5),

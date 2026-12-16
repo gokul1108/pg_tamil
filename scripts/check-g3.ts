@@ -2,13 +2,13 @@
 // fallback or evaluation split participates in the Branch C retrieval check.
 import { parseArgs } from 'node:util';
 import pg from 'pg';
-import { migrate, testDatabase, withClient } from '@pg-tamil/sql/db';
-import { fromCsv } from '../../../../benchmarks/thiruppugazh/labels/tools/src/fromCsv.ts';
-import { importEditionWithKeys } from '../../importer/src/importWithKeys.ts';
-import { BUNDLE_SHA256, planQuery, RULES_VERSION } from '../core.ts';
-import { loadTermStats } from '../db/stats.ts';
-import { analysisValue } from '../db/write.ts';
-import { fetchCandidates } from '../search/candidates.ts';
+import { migrate, testDatabase, withClient } from './db.ts';
+import { fromCsv } from '../benchmarks/thiruppugazh/labels/tools/src/fromCsv.ts';
+import { importEditionWithKeys } from '../examples/thiruppugazh/importer/src/importWithKeys.ts';
+import { BUNDLE_SHA256, planQuery, RULES_VERSION } from '../examples/thiruppugazh/lib/core.ts';
+import { loadTermStats } from '../examples/thiruppugazh/lib/db/stats.ts';
+import { analysisValue } from '../examples/thiruppugazh/lib/db/write.ts';
+import { fetchCandidates } from '../examples/thiruppugazh/lib/search/candidates.ts';
 
 type Line = { song_number: string; line_no: number };
 type Hit = Line & { branch: string; skeleton_distance_bp: number | null };

@@ -521,6 +521,19 @@ describe('T3.7 search exports: contract edge cases and C12 safety', () => {
     });
   });
 
+  test('invalid nesting is rejected before traversing shared subtrees', () => {
+    let reads = 0;
+    const leaf = { get text() { reads++; return 'x'; } };
+    const nested = Array(8).fill(Array(8).fill(leaf));
+    const invalid = { ok: false, error: { code: 'InvalidInput' } };
+    const plan = loadQueryFixture('qry-001');
+    expect(songTerms(nested, 1)).toMatchObject(invalid);
+    expect(planQuery('abc', 1, { song_count: 1, terms: nested })).toMatchObject(invalid);
+    expect(verify({ ...plan, scripts: nested }, OPENING_LINE)).toMatchObject(invalid);
+    expect(rank(plan, nested)).toMatchObject(invalid);
+    expect(reads).toBe(0);
+  });
+
   test('hostile JS values never throw in any argument position (C12)', () => {
     const validPlanRes = planQuery('முத்தை தரு', 1, EMPTY_STATS);
     expect(validPlanRes.ok).toBe(true);

@@ -17,11 +17,6 @@ use tamil_core::{AnalysisError, RulesVersion, Script, span};
 use tamil_search::{Candidate, Evidence, Fragment, QueryPlan, TermStats, Tier, Variant, Verified};
 use wasm_bindgen::{JsCast, prelude::*};
 
-/// Maximum nesting depth accepted when converting a `JsValue` into JSON.
-/// Valid plans and candidate lists nest at most 6 levels deep; capping depth
-/// turns cyclic JS structures into `InvalidInput` without stack overflow.
-const MAX_JSON_DEPTH: usize = 16;
-
 /// Maximum JS array length accepted on input (large enough for 65,536-byte
 /// song line arrays and corpus `TermStats`, while rejecting sparse `2^31` arrays).
 const MAX_ARRAY_LEN: u32 = 1_000_000;
@@ -303,6 +298,36 @@ fn is_js_array(v: &JsValue) -> Result<bool, WasmError> {
         .ok_or_else(|| invalid_input("Array.isArray did not return a boolean"))
 }
 
+/// Only descend into containers permitted by C8/C10. This bounds recursion
+/// even for cyclic input and avoids expanding a shared JS subtree as JSON in
+/// a scalar position. Serde checks field names, required values and types.
+/// Unlisted fields are scalar, including all string enums.
+#[derive(Clone, Copy)]
+enum Shape {
+    Scalar,
+    Array(&'static Shape),
+    TermPair,
+    Object(&'static [(&'static str, Shape)]),
+}
+
+const RECORD: Shape = Shape::Object(&[]);
+const STATS: Shape = Shape::Object(&[("terms", Shape::Array(&Shape::TermPair))]);
+const VARIANTS: Shape = Shape::Array(&Shape::Object(&[(
+    "tokens",
+    Shape::Array(&Shape::Object(&[("source_tokens", RECORD)])),
+)]));
+const PLAN: Shape = Shape::Object(&[
+    ("scripts", Shape::Array(&Shape::Scalar)),
+    ("tokens", Shape::Array(&Shape::Object(&[("span", RECORD)]))),
+    ("fragments", Shape::Array(&RECORD)),
+    ("compact_patterns", VARIANTS),
+    ("skeleton_variants", VARIANTS),
+]);
+const CANDIDATES: Shape = Shape::Array(&Shape::Object(&[
+    ("keys", RECORD),
+    ("alias", Shape::Object(&[("span", RECORD)])),
+]));
+
 /// Converts a `JsValue` into a `serde_json::Value` without ever throwing.
 ///
 /// - `undefined`, `BigInt`, `Symbol`, functions, floats, `NaN`, `±Infinity`,
@@ -310,13 +335,8 @@ fn is_js_array(v: &JsValue) -> Result<bool, WasmError> {
 /// - Strings use `JsValue::as_string`, which replaces lone UTF-16 surrogates
 ///   with U+FFFD (keeping UTF-16 lengths identical).
 /// - Objects and arrays are traversed exclusively via `catch`-annotated
-///   `js_sys::Reflect` functions with a depth limit (`MAX_JSON_DEPTH`), so
-///   cyclic references, revoked proxies and throwing traps/getters always map
-///   cleanly to `InvalidInput`. Caught JS errors are never stringified.
-fn js_to_json(v: &JsValue, depth: usize) -> Result<Value, WasmError> {
-    if depth > MAX_JSON_DEPTH {
-        return Err(invalid_input("input is nested too deeply"));
-    }
+///   `js_sys::Reflect` functions. Caught JS errors are never stringified.
+fn js_to_json(v: &JsValue, shape: Shape) -> Result<Value, WasmError> {
     if v.is_null() {
         return Ok(Value::Null);
     }
@@ -349,6 +369,9 @@ fn js_to_json(v: &JsValue, depth: usize) -> Result<Value, WasmError> {
         return Err(invalid_input("unsupported JS value type"));
     }
 
+    if matches!(shape, Shape::Scalar) {
+        return Err(invalid_input("expected a scalar value"));
+    }
     if is_js_array(v)? {
         let len_js = js_sys::Reflect::get(v, &JsValue::from_str("length"))
             .map_err(|_| invalid_input("could not read array length"))?;
@@ -356,15 +379,24 @@ fn js_to_json(v: &JsValue, depth: usize) -> Result<Value, WasmError> {
         if len > MAX_ARRAY_LEN {
             return Err(invalid_input("array is too long"));
         }
-        let mut items = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
+        let item = match shape {
+            Shape::Array(item) => *item,
+            Shape::TermPair if len == 2 => Shape::Scalar,
+            _ => return Err(invalid_input("unexpected array or invalid term pair")),
+        };
+        // A sparse or proxied array's length need not reflect its contents.
+        let mut items = Vec::new();
         for i in 0..len {
             let elem = js_sys::Reflect::get_u32(v, i)
                 .map_err(|_| invalid_input("could not read array element"))?;
-            items.push(js_to_json(&elem, depth + 1)?);
+            items.push(js_to_json(&elem, item)?);
         }
         return Ok(Value::Array(items));
     }
 
+    let Shape::Object(fields) = shape else {
+        return Err(invalid_input("expected an array"));
+    };
     let keys =
         js_sys::Reflect::own_keys(v).map_err(|_| invalid_input("could not inspect object keys"))?;
     if keys.length() > MAX_ARRAY_LEN {
@@ -391,7 +423,11 @@ fn js_to_json(v: &JsValue, depth: usize) -> Result<Value, WasmError> {
         }
         let val = js_sys::Reflect::get(v, &key)
             .map_err(|_| invalid_input("could not read object property"))?;
-        map.insert(key_str, js_to_json(&val, depth + 1)?);
+        let field = fields
+            .iter()
+            .find(|(name, _)| *name == key_str)
+            .map_or(Shape::Scalar, |(_, field)| *field);
+        map.insert(key_str, js_to_json(&val, field)?);
     }
     Ok(Value::Object(map))
 }
@@ -404,7 +440,7 @@ struct WireTermStats {
 }
 
 fn parse_stats_arg(stats: &JsValue) -> Result<WireTermStats, WasmError> {
-    parse_stats_value(js_to_json(stats, 0)?)
+    parse_stats_value(js_to_json(stats, STATS)?)
 }
 
 fn parse_stats_value(val: Value) -> Result<WireTermStats, WasmError> {
@@ -416,13 +452,13 @@ fn parse_stats_value(val: Value) -> Result<WireTermStats, WasmError> {
 }
 
 fn parse_lines_arg(lines: &JsValue) -> Result<Vec<String>, WasmError> {
-    let val = js_to_json(lines, 0)?;
+    let val = js_to_json(lines, Shape::Array(&Shape::Scalar))?;
     serde_json::from_value::<Vec<String>>(val)
         .map_err(|e| invalid_input(format!("lines must be an array of strings: {e}")))
 }
 
 fn parse_plan_arg(plan_json: &JsValue) -> Result<QueryPlan, WasmError> {
-    parse_plan_value(js_to_json(plan_json, 0)?)
+    parse_plan_value(js_to_json(plan_json, PLAN)?)
 }
 
 /// Validates and converts a `QueryPlan` JSON value (accepting `"byte"` or
@@ -436,45 +472,6 @@ fn parse_plan_value(mut val: Value) -> Result<QueryPlan, WasmError> {
         .and_then(Value::as_str)
         .ok_or_else(|| invalid_input("plan.original must be a string"))?
         .to_owned();
-
-    // Serde also accepts externally tagged objects for unit variants and
-    // positional arrays for structs. The wire format uses strings and records.
-    if let Some(scripts) = obj.get("scripts").and_then(Value::as_array)
-        && !scripts.iter().all(Value::is_string)
-    {
-        return Err(invalid_input("scripts must contain strings"));
-    }
-    for list_key in ["compact_patterns", "skeleton_variants"] {
-        if let Some(variants) = obj.get(list_key).and_then(Value::as_array) {
-            for variant in variants {
-                let v_obj = variant
-                    .as_object()
-                    .ok_or_else(|| invalid_input(format!("{list_key} items must be objects")))?;
-                if !v_obj.get("kind").is_some_and(Value::is_string) {
-                    return Err(invalid_input("variant.kind must be a string"));
-                }
-                if let Some(v_toks) = v_obj.get("tokens").and_then(Value::as_array) {
-                    for vt in v_toks {
-                        let vt_obj = vt
-                            .as_object()
-                            .ok_or_else(|| invalid_input("variant token must be an object"))?;
-                        if let Some(src) = vt_obj.get("source_tokens")
-                            && !src.is_object()
-                        {
-                            return Err(invalid_input("source_tokens must be an object"));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if let Some(fragments) = obj.get("fragments").and_then(Value::as_array) {
-        for frag in fragments {
-            if !frag.is_object() {
-                return Err(invalid_input("fragment must be an object"));
-            }
-        }
-    }
 
     let tokens = obj
         .get_mut("tokens")
@@ -535,7 +532,7 @@ fn parse_plan_value(mut val: Value) -> Result<QueryPlan, WasmError> {
 }
 
 fn parse_candidates_arg(candidates: &JsValue) -> Result<Vec<Candidate>, WasmError> {
-    parse_candidates_value(js_to_json(candidates, 0)?)
+    parse_candidates_value(js_to_json(candidates, CANDIDATES)?)
 }
 
 /// Validates and converts a `Candidate[]` JSON value into native Rust
@@ -553,12 +550,6 @@ fn parse_candidates_value(mut val: Value) -> Result<Vec<Candidate>, WasmError> {
         let cand_obj = cand
             .as_object_mut()
             .ok_or_else(|| invalid_input("candidate must be an object"))?;
-        if !cand_obj.get("branch").is_some_and(Value::is_string) {
-            return Err(invalid_input("candidate.branch must be a string"));
-        }
-        if !cand_obj.get("keys").is_some_and(Value::is_object) {
-            return Err(invalid_input("candidate.keys must be an object"));
-        }
         let original_text = cand_obj
             .get("original_text")
             .and_then(Value::as_str)
@@ -570,9 +561,6 @@ fn parse_candidates_value(mut val: Value) -> Result<Vec<Candidate>, WasmError> {
             None => return Err(invalid_input("candidate missing required field alias")),
             Some(Value::Null) => {}
             Some(Value::Object(alias_obj)) => {
-                if !alias_obj.get("matched_by").is_some_and(Value::is_string) {
-                    return Err(invalid_input("candidate.alias.matched_by must be a string"));
-                }
                 let span_obj = alias_obj
                     .get_mut("span")
                     .and_then(Value::as_object_mut)

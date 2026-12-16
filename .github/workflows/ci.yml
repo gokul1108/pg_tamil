@@ -56,6 +56,7 @@ jobs:
       - name: labels-frozen
         run: pnpm labels:freeze-check
       - run: wasm-pack build bindings/wasm --target nodejs --release
+      - run: pnpm --filter @pg-tamil/wasm exec tsc --noEmit
       - run: pnpm -r --filter "!@pg-tamil/sql" test
 
   sql:

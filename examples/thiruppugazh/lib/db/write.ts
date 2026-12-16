@@ -1,5 +1,5 @@
 import type { PoolClient } from './client.ts';
-import { lineKeys, songTerms, RULES_VERSION, type LineKeys, type Result } from '@pg-tamil/wasm';
+import { lineKeys, songTerms, RULES_VERSION, type LineKeys, type Result } from '../core.ts';
 
 export type SongLine = { line_no: number; kind: string; text: string };
 export interface PreparedSong {

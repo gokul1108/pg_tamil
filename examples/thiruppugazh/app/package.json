@@ -9,15 +9,19 @@
     "build": "next build",
     "start": "next start --port 3100",
     "test": "vitest run --passWithNoTests",
-    "test:e2e": "playwright test"
+    "test:e2e": "node tests/run-e2e.ts",
+    "prebuild": "pnpm --filter @pg-tamil/lib build"
   },
   "dependencies": {
+    "@pg-tamil/lib": "workspace:*",
     "@pg-tamil/wasm": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@pg-tamil/importer": "workspace:*",
+    "@pg-tamil/sql": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

@@ -1,4 +1,4 @@
-import { lineKeys, RULES_VERSION, type TermStats } from '@pg-tamil/wasm';
+import { lineKeys, RULES_VERSION, type TermStats } from '../core.ts';
 import { withTransaction, type Pool } from './client.ts';
 import { analysisValue } from './write.ts';
 

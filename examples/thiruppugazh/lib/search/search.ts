@@ -1,7 +1,7 @@
 import {
   BUNDLE_SHA256, RULES_VERSION, planQuery, rank,
   type RankedLine, type RankedSong, type RankStatus,
-} from '@pg-tamil/wasm';
+} from '../core.ts';
 import { getPool } from '../db/client.ts';
 import { loadTermStats } from '../db/stats.ts';
 import { analysisValue } from '../db/write.ts';

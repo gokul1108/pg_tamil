@@ -1,4 +1,4 @@
-import { RULES_VERSION } from '@pg-tamil/wasm';
+import { RULES_VERSION } from '../core.ts';
 import { safeId, withTransaction, type Pool } from './client.ts';
 import { readSong } from './edit.ts';
 import { ensureRulesVersion } from './rules.ts';

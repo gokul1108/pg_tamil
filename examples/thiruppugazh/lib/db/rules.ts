@@ -1,5 +1,5 @@
 import type { PoolClient } from './client.ts';
-import { BUNDLE_SHA256, RULES_VERSION } from '@pg-tamil/wasm';
+import { BUNDLE_SHA256, RULES_VERSION } from '../core.ts';
 
 export async function ensureRulesVersion(c: PoolClient): Promise<void> {
   // Check the digest in the conflict handler so two imports cannot replace

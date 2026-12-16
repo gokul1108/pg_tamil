@@ -1,11 +1,10 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  // /api/analyze imports @pg-tamil/wasm at runtime, outside the bundle, so the tracer
-  // cannot follow it. Trace the package into that route's output: its TypeScript entry,
-  // the wasm-pack loader, and the .wasm the loader reads from disk.
+  // Node loads these packages outside the bundle to preserve the wasm-pack
+  // loader's relative path. Trace only runtime files, excluding tests.
   outputFileTracingIncludes: {
-    '/api/analyze': [
+    '/api/{analyze,search}': [
       './node_modules/@pg-tamil/wasm/package.json',
       '../../../bindings/wasm/package.json',
       '../../../bindings/wasm/ts/**/*.ts',

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { RULES_VERSION } from '@pg-tamil/wasm';
+import { RULES_VERSION } from '../core.ts';
 import { safeId, withTransaction, type Pool, type PoolClient } from './client.ts';
 import { rebuildTermStats } from './stats.ts';
 import { prepareSong, writeDerived, type SongLine } from './write.ts';

@@ -144,6 +144,7 @@ jobs:
       # The app traces bindings/wasm/pkg (not committed), so build the WASM first,
       # then the production app: test:e2e runs against `next start` (T2.3, G2).
       - run: wasm-pack build bindings/wasm --target nodejs --release
+      - run: pnpm test:neon
       - run: pnpm --filter @pg-tamil/app exec playwright install --with-deps chromium
       - run: pnpm --filter @pg-tamil/app build
       - run: pnpm --filter @pg-tamil/app test:e2e

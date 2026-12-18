@@ -108,7 +108,7 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T4.5 | Run D and decision-gate report | C | Opus 5.5 | T0.5, T4.4b, Q.6, G3f | ⬜ | |
 | T5.1 | Search UI, song context, feedback | D | Main session | T4.4b | ✅ | W14, Astra high review findings fixed and verified |
 | T5.2 | Alias review admin (owns `lib/db/aliases.ts`, a Lane B exception) | D | Main session | T4.4b | ✅ | W14, Astra high review findings fixed and verified |
-| T5.3 | Neon walkthrough and latency regimes | B | Opus 5.5 | T4.4b, H1 | ⬜ | |
+| T5.3 | Neon walkthrough and latency regimes | B | Main session | T4.4b, H1 | ⬜ | Local rehearsal passed. Live locale gate and latency report pending H1. |
 | T5.4 | Benchmark report generator | C | Opus 5.5 | T4.5 | ⬜ | |
 | Q.1 | Recruit readers, collect spellings | — | Project owner | H0 | ⬜ | |
 | Q.2 | Label tooling: validation and CSV import | C | Opus 5.5 | T0.4, T0.3 | ✅ | GPT 6.3 Astra (owner), review fixes by orchestrator |

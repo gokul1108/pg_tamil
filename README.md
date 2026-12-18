@@ -90,6 +90,12 @@ Run the production checks against a disposable sample database with
 `pnpm --filter @pg-tamil/app test:e2e` after building. Set `E2E_PORT=3317` if
 port 3100 is occupied. The runner generates its own admin token.
 
+## Neon rehearsal
+
+Run `pnpm test:neon` after the development setup to exercise the latency runner
+against local PostgreSQL. The [Neon walkthrough](docs/neon.md) separates this
+local check from the billable live measurements required for G5.
+
 ## Licence
 
 Code is licensed under [Apache-2.0](LICENSE). Lyric text in fixtures is limited and marked; see

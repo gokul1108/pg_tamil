@@ -192,8 +192,33 @@ export function tokenize(text: string, version: number): Result<Token[]> {
   return wasm.tokenize(text, version) as Result<Token[]>;
 }
 
+// Only explicit, deeply immutable snapshots may reuse a prepared planner.
+// Ordinary planQuery inputs remain mutable and are validated on every call.
+const prepared = new WeakMap<TermStats, InstanceType<typeof wasm.PreparedStats>>();
+
+export function prepareTermStats(stats: TermStats): Result<TermStats> {
+  try {
+    const snapshot = structuredClone(stats);
+    const planner = new wasm.PreparedStats(snapshot);
+    const validation = planner.validation() as Result<void>;
+    if (!validation.ok) {
+      planner.free();
+      return validation;
+    }
+    for (const pair of snapshot.terms) Object.freeze(pair);
+    Object.freeze(snapshot.terms);
+    Object.freeze(snapshot);
+    prepared.set(snapshot, planner);
+    return { ok: true, value: snapshot };
+  } catch {
+    return { ok: false, error: { code: 'InvalidInput', message: 'Invalid statistics snapshot' } };
+  }
+}
+
 /** C8 query plan for `query`, with UTF-16 token spans into `original`. */
 export function planQuery(query: string, version: number, stats: TermStatsInput): Result<QueryPlan> {
+  const planner = prepared.get(stats);
+  if (planner) return planner.plan(query, version) as Result<QueryPlan>;
   return wasm.planQuery(query, version, stats) as Result<QueryPlan>;
 }
 

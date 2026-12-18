@@ -476,10 +476,21 @@ fn latin_elision(a: &str, b: &str) -> Option<String> {
 /// Spelling alternatives of one Latin token (C8, C13): sorted by
 /// `(cost, new_token, occurrence_index)`, without the original or
 /// duplicates, at most 3.
-fn spelling_alternatives(t: &str) -> Vec<(u32, String)> {
+fn spelling_alternatives(t: &str, single_latin: bool) -> Vec<(u32, String)> {
     let mut alts: Vec<(u32, String, usize)> = Vec::new();
     for pair in BUNDLE.spelling_pairs {
         alternatives_of_pair(t, pair, &mut alts);
+    }
+    // Alternate conventions for ஞ, ற்ற and the leading glide before எ/ஏ.
+    // Include these before sorting so the C1 cap still applies.
+    if single_latin && t.len() >= 5 && t.is_ascii() {
+        for (old, new) in [("ny", "nj"), ("rr", "tr"), ("ye", "e")] {
+            if let Some(at) = t.find(old)
+                && (old != "ye" || at == 0)
+            {
+                alts.push((300, t.replacen(old, new, 1), at));
+            }
+        }
     }
     alts.sort();
     let mut keep: Vec<(u32, String)> = Vec::new();
@@ -548,12 +559,13 @@ fn alternatives_of_pair(t: &str, pair: &SpellingPair, out: &mut Vec<(u32, String
 /// popped, the all-zero state included. Returns the variants in pop order
 /// and the number of pops.
 fn spelling_variants(literal: &[QTok]) -> (Vec<Whole>, usize) {
+    let single_latin = literal.iter().filter(|t| !t.is_tamil()).count() == 1;
     let choices: Vec<Vec<(u32, String)>> = literal
         .iter()
         .map(|t| {
             let mut c = vec![(0, t.text.clone())];
             if !t.is_tamil() {
-                c.extend(spelling_alternatives(&t.text));
+                c.extend(spelling_alternatives(&t.text, single_latin));
             }
             c
         })

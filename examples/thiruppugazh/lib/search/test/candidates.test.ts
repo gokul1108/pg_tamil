@@ -105,3 +105,29 @@ test('applicable queries are dispatched before any one completes', async () => {
   pending.resolve({ rows: [], rowCount: 0 });
   expect(await result).toEqual([]);
 });
+
+test('boundary search retains direct and folded hits past 50 unrelated trigram pairs', async () => {
+  const texts = [...Array.from({ length: 55 }, () => ['murupuli', 'maleta']).flat(),
+    'muruka', 'leta', 'muruke', 'eeta'];
+  const { rows } = await db.pool.query<{ line_id: string }>(
+    `WITH inserted AS (
+       INSERT INTO song_lines (song_id, line_no, original_text)
+       SELECT s.id, t.i + 100, t.word FROM songs s
+       CROSS JOIN unnest($2::text[]) WITH ORDINALITY t(word,i)
+       WHERE s.edition_id=$1 AND s.song_number='6' ORDER BY t.i
+       RETURNING id, original_text
+     ) INSERT INTO line_search
+         (line_id,rules_version,source_revision,normalized,compact_ascii,roman_key,roman_skeleton)
+       SELECT id,1,1,original_text,'',original_text,replace(original_text,'ee','i') FROM inserted RETURNING line_id`,
+    [edition, texts]);
+  try {
+    for (const [query, expected] of [['murukaleta', [211, 212]], ['murukieta', [213, 214]]] as const) {
+      const p = analysisValue(planQuery(query, 1, { song_count: 0, terms: [] }));
+      const hits = (await fetch(p)).filter(c => c.branch === 'd');
+      expect(hits.length).toBeLessThanOrEqual(100);
+      expect(analysisValue(rank(p, hits)).songs[0]?.supporting_line_nos).toEqual(expected);
+    }
+  } finally {
+    await db.pool.query('DELETE FROM song_lines WHERE id = ANY($1::bigint[])', [rows.map(r => r.line_id)]);
+  }
+});

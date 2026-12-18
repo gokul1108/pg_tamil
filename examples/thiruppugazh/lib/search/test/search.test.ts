@@ -90,3 +90,10 @@ test('an aborted request stops before querying', async () => {
   const error = new Error('cancelled');
   await expect(search('க', { edition, signal: AbortSignal.abort(error) })).rejects.toBe(error);
 });
+
+test('a joined query can cross a lyric boundary and returns both source lines', async () => {
+  for (const q of ['திருநகைஅத்திக்கிறை', 'thirunagaiathikkirai']) {
+    const { songs } = await search(q, { edition });
+    expect(songs[0]).toMatchObject({ song_number: '6', match_kind: 'cross_line', supporting_line_nos: [1, 2] });
+  }
+});

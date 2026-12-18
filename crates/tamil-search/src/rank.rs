@@ -75,9 +75,79 @@ fn line(plan: &QueryPlan, c: &Candidate) -> Option<RankedLine> {
     })
 }
 
+/// Check a real boundary rather than an arbitrary substring of a joined song.
+/// Each side must contribute enough material for a trigram anchor.
+fn joined(plan: &QueryPlan, a: &Candidate, b: &Candidate) -> bool {
+    if a.source_revision != b.source_revision || a.line_no.checked_add(1) != Some(b.line_no) {
+        return false;
+    }
+    let (Some(first), Some(last)) = (plan.fragments.first(), plan.fragments.last()) else {
+        return false;
+    };
+    if plan.tamil_only {
+        let (left, lu) = compact_ascii_indexed(&a.keys.normalized);
+        let (right, ru) = compact_ascii_indexed(&b.keys.normalized);
+        let crosses = |x: &str, y: &str| {
+            x.len() >= 3
+                && y.len() >= 3
+                && left.ends_with(x)
+                && right.starts_with(y)
+                && lu.iter().any(|u| u.code.start == left.len() - x.len())
+                && ru.iter().any(|u| u.code.end == y.len())
+        };
+        let Some(key) = plan.compact_patterns.first().map(|v| v.text.as_str()) else {
+            return false;
+        };
+        if plan.fragments.len() == 2 && plan.original.trim().contains(char::is_whitespace) {
+            return first
+                .compact
+                .as_deref()
+                .zip(last.compact.as_deref())
+                .is_some_and(|(x, y)| crosses(x, y));
+        }
+        key.len() >= 8
+            && key.is_ascii()
+            && (3..=key.len() - 3).any(|i| crosses(&key[..i], &key[i..]))
+    } else {
+        let key = &first.skeleton;
+        if !plan.fuzzy_enabled || plan.fragments.len() != 1 || key.len() < 8 {
+            return false;
+        }
+        // Folding a digraph or a doubled letter may span the boundary.
+        let roman = format!("{} {}", a.keys.roman_key, b.keys.roman_key);
+        let mut sides = vec![Some(1); roman.len()];
+        sides[..a.keys.roman_key.len()].fill(Some(0));
+        let (joint, provenance) = crate::roman_skeleton_indexed(&roman, &sides);
+        joint
+            .as_bytes()
+            .windows(key.len())
+            .enumerate()
+            .any(|(start, bytes)| {
+                bytes == key.as_bytes()
+                    && provenance[start + 2].end == 1
+                    && provenance[start + key.len() - 3].start == 1
+            })
+    }
+}
+
 fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
     let first = lines.first()?;
     let count = plan.fragments.len();
+    if count == 1 || (count == 2 && plan.tamil_only) {
+        if let Some(pair) = lines.windows(2).find(|p| joined(plan, p[0], p[1])) {
+            return Some(RankedSong {
+                song_id: first.song_id,
+                song_number: first.song_number.clone(),
+                score: capped(plan, if plan.tamil_only { 7000 } else { 6000 }),
+                match_kind: MatchKind::CrossLine,
+                supporting_line_ids: pair.iter().map(|c| c.line_id).collect(),
+                supporting_line_nos: pair.iter().map(|c| c.line_no).collect(),
+            });
+        }
+        if count == 1 {
+            return None;
+        }
+    }
     let mut compact = vec![None; count];
     let mut any = vec![None; count];
     for &line in lines {
@@ -91,7 +161,13 @@ fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
             let matched = exact
                 || (plan.fuzzy_enabled
                     && f.skeleton.len() >= 3
-                    && line.keys.roman_skeleton.contains(&f.skeleton));
+                    && line.keys.roman_skeleton.contains(&f.skeleton)
+                    && (!plan.tamil_only
+                        || line
+                            .keys
+                            .roman_key
+                            .split_whitespace()
+                            .any(|word| crate::roman_skeleton(word).starts_with(&f.skeleton))));
             all &= matched;
             // The caller sorts by line_no, so the first verifier is the winner.
             if matched {
@@ -104,6 +180,11 @@ fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
         if all {
             return None;
         }
+    }
+    // Skeleton collisions alone are insufficient evidence for a Tamil
+    // phrase assembled from different lines.
+    if plan.tamil_only && compact.iter().all(Option::is_none) {
+        return None;
     }
     let (base, support) = if compact.iter().all(Option::is_some) {
         (7000, compact)
@@ -147,7 +228,7 @@ fn songs(plan: &QueryPlan, results: &[RankedLine], candidates: &[Candidate]) -> 
         song.supporting_line_ids.push(r.line_id);
         song.supporting_line_nos.push(r.line_no);
     }
-    if plan.fragments.len() >= 2 {
+    if !plan.fragments.is_empty() {
         let mut groups = BTreeMap::new();
         for c in candidates.iter().filter(|c| c.branch == Branch::D) {
             groups.entry(c.song_id).or_insert_with(Vec::new).push(c);

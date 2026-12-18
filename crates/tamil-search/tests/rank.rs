@@ -244,3 +244,87 @@ fn alias_tie_break_ignores_unrelated_variant_index() {
     case.candidates[1].variant_index = Some(0);
     assert_eq!(rank(&case.plan, &case.candidates), run(26));
 }
+
+#[test]
+fn crossing_requires_two_adjacent_lyrics_at_the_same_revision() {
+    let mut case = input(31);
+    case.plan = plan_query("திருநகைஅத்திக்கிறை", RulesVersion::V1, &TermStats::empty()).unwrap();
+    case.candidates.sort_by_key(|c| c.line_no);
+    let search = |lines: &[Candidate]| rank(&case.plan, lines).songs;
+    assert_eq!(search(&case.candidates)[0].supporting_line_nos, [1, 2]);
+    case.candidates[1].line_no += 1;
+    assert!(search(&case.candidates).is_empty());
+    case.candidates[1].line_no -= 1;
+    case.candidates[1].source_revision += 1;
+    assert!(search(&case.candidates).is_empty());
+}
+
+fn approximate_case(query: &str, text: &str, distance: u16) -> Ranking {
+    let mut candidate = input(7).candidates.remove(0);
+    candidate.original_text = text.to_owned();
+    candidate.keys = tamil_search::line_keys(text, RulesVersion::V1).unwrap();
+    candidate.variant_index = Some(0);
+    candidate.skeleton_distance_bp = Some(distance);
+    let plan = plan_query(query, RulesVersion::V1, &TermStats::empty()).unwrap();
+    rank(&plan, &[candidate])
+}
+
+#[test]
+fn repaired_words_need_corroboration() {
+    let text = "kaalaana maalai";
+    assert_eq!(
+        approximate_case("kaanaa maalai", text, 4200).results.len(),
+        1
+    );
+    assert!(
+        approximate_case("kaanaa vayal", text, 4200)
+            .results
+            .is_empty()
+    );
+    assert!(
+        approximate_case("mari kavita", "mani kavina", 6400)
+            .results
+            .is_empty()
+    );
+}
+
+#[test]
+fn long_joined_swap_requires_a_matching_second_word() {
+    let query = "potohanakind";
+    assert_eq!(
+        approximate_case(query, "poothana kindra", 6600)
+            .results
+            .len(),
+        1
+    );
+    assert!(
+        approximate_case(query, "poothana villai", 6600)
+            .results
+            .is_empty()
+    );
+}
+
+#[test]
+fn shared_prefix_cannot_supply_the_missing_end_of_a_mixed_query() {
+    let result = approximate_case("பாரவி muththapp", "பரவிமு னநுதின", 3333);
+    assert!(result.results.is_empty());
+}
+
+#[test]
+fn repeated_trigram_in_first_term_cannot_cover_a_missing_second_term() {
+    let r = approximate_case("arunavelmuruka vel", "arunavelmuruka pul", 2000);
+    assert!(
+        r.results
+            .iter()
+            .chain(&r.suggestions)
+            .all(|l| !l.evidence.contains(&OrderedTerms))
+    );
+}
+
+#[test]
+fn speculative_swap_does_not_steal_exact_evidence() {
+    let r = approximate_case("maru mrau", "mrau", 1000);
+    let hit = r.results.iter().chain(&r.suggestions).next().unwrap();
+    assert!(!hit.evidence.contains(&OrderedTerms));
+    assert_eq!(hit.spans, [ByteSpan::from(0..4)]);
+}

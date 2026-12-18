@@ -68,6 +68,41 @@ pub fn tokenize(text: JsValue, version: JsValue) -> JsValue {
     }))
 }
 
+/// Immutable per-snapshot state. The JS adapter owns the handle for exactly
+/// as long as the associated edition statistics remain reachable.
+#[wasm_bindgen]
+pub struct PreparedStats(Result<TermStats, WasmError>);
+
+#[wasm_bindgen]
+impl PreparedStats {
+    #[wasm_bindgen(constructor)]
+    pub fn new(stats: JsValue) -> Self {
+        Self(
+            parse_stats_arg(&stats)
+                .and_then(|wire| Ok(TermStats::new(wire.song_count, wire.terms)?)),
+        )
+    }
+
+    pub fn validation(&self) -> JsValue {
+        match &self.0 {
+            Ok(_) => envelope(Ok(())),
+            Err(e) => error_to_js(e).unwrap_or(JsValue::NULL),
+        }
+    }
+
+    pub fn plan(&self, query: JsValue, version: JsValue) -> JsValue {
+        let stats = match &self.0 {
+            Ok(stats) => stats,
+            Err(e) => return error_to_js(e).unwrap_or(JsValue::NULL),
+        };
+        envelope((|| {
+            let query = text_arg(&query, "query")?;
+            let plan = tamil_search::plan_query(&query, version_arg(&version)?, stats)?;
+            Ok(boundary_plan(plan))
+        })())
+    }
+}
+
 /// C8 query plan with boundary (UTF-16) token spans into `original`.
 #[wasm_bindgen(js_name = planQuery)]
 pub fn plan_query(query: JsValue, version: JsValue, stats: JsValue) -> JsValue {

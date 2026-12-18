@@ -541,3 +541,17 @@ proptest! {
         let _ = plan_query(&s, V1, &TermStats::empty());
     }
 }
+
+#[test]
+fn alternative_romanizations_for_single_word_lookups() {
+    for (q, expected) in [
+        ("nyaanam", "nsanam"),
+        ("kaatru", "katru"),
+        ("kaarru", "katru"),
+        ("yeruvar", "eruvar"),
+    ] {
+        assert!(plan(q).skeleton_variants.iter().any(|v| v.text == expected));
+    }
+    assert!(plan("yenyorrooe").skeleton_variants.len() <= 4);
+    assert_eq!(plan("yem").skeleton_variants.len(), 1);
+}

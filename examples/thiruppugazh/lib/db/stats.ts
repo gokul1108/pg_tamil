@@ -1,4 +1,4 @@
-import { lineKeys, RULES_VERSION, type TermStats } from '../core.ts';
+import { prepareTermStats, lineKeys, RULES_VERSION, type TermStats } from '../core.ts';
 import { withTransaction, type Pool } from './client.ts';
 import { analysisValue } from './write.ts';
 
@@ -19,7 +19,7 @@ async function readStats(pool: Pool, version: number, editionId: number): Promis
   );
   const terms: TermStats['terms'] = [];
   for (const row of rows) if (row.term !== null) terms.push([row.term, row.df]);
-  return { song_count: rows[0]?.n ?? 0, terms };
+  return analysisValue(prepareTermStats({ song_count: rows[0]?.n ?? 0, terms }));
 }
 
 export async function loadTermStats(pool: Pool, version: number, editionId: number): Promise<TermStats> {

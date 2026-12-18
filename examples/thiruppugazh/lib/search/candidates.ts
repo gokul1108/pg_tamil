@@ -50,10 +50,27 @@ export async function fetchCandidates(
   const patterns = compact.filter(long).map(wrap);
   if (patterns.length) run(sql.b_compact, patterns);
   if (plan.fuzzy_enabled && skeletons.length) run(sql.c_skeleton, skeletons);
-  if (plan.fragments.length >= 2) {
+  // An unassigned Tamil scalar in an imported word can split it into
+  // two searchable fragments without a real word boundary.
+  const joinedTamil = plan.tamil_only && plan.fragments.length === 2 &&
+    /^[\u0B80-\u0BFF]+$/u.test(plan.original.trim()) && (compact[0]?.length ?? 0) >= 8;
+  if (plan.fragments.length >= 2 && !joinedTamil) {
     const cp = plan.fragments.map(f => f.compact === null ? null : wrap(f.compact));
     const sp = plan.fragments.map(f => plan.fuzzy_enabled && long(f.skeleton) ? wrap(f.skeleton) : null);
     if (cp.every((p, i) => p !== null || sp[i] !== null)) run(sql.d_song, cp, sp);
+  }
+  if (plan.fragments.length === 1 || joinedTamil) {
+    const f = plan.fragments[0]!;
+    const key = plan.tamil_only ? compact[0] : f.skeleton;
+    if ((plan.tamil_only || plan.fuzzy_enabled) && key && key.length >= 8) {
+      const left = wrap(key.slice(0, 3));
+      const right = wrap(key.slice(-3));
+      const id = safeId(editionId);
+      const args = plan.tamil_only
+        ? [left, version, id, right, null, null, key]
+        : [null, version, id, null, left, right, key];
+      branches.push(pool.query<CandidateRow>(sql.d_boundary, args).then(({ rows }) => rows.map(candidate)));
+    }
   }
   run(sql.e_alias, plan.tamil_only ? compact.map(wrap) : [], skeletons.filter(long).map(wrap));
   return (await Promise.all(branches)).flat();

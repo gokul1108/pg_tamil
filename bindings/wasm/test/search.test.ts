@@ -26,6 +26,7 @@ import {
   type Verified,
   lineKeys,
   planQuery,
+  prepareTermStats,
   rank,
   songTerms,
   verify,
@@ -632,6 +633,7 @@ describe('T3.7 search exports: contract edge cases and C12 safety', () => {
         () => planQuery(h as string, 1, EMPTY_STATS),
         () => planQuery('muthai', h as number, EMPTY_STATS),
         () => planQuery('muthai', 1, h as TermStats),
+        () => prepareTermStats(h as TermStats),
         () => verify(h as QueryPlanInput, OPENING_LINE),
         () => verify(validPlan, h as string),
         () => rank(h as QueryPlanInput, []),
@@ -650,4 +652,25 @@ describe('T3.7 search exports: contract edge cases and C12 safety', () => {
       }
     }
   });
+});
+
+test('prepared statistics preserve planning and isolate refreshes and editions', () => {
+  const prepare = (input: TermStats) => {
+    const result = prepareTermStats(input);
+    if (!result.ok) throw new Error(result.error.code);
+    return result.value;
+  };
+  expect(prepareTermStats({ song_count: 1, terms: [['abc', 2]] })).toMatchObject({
+    ok: false, error: { code: 'StatsInvalid' },
+  });
+  const stats: TermStats = { song_count: 5, terms: [['முருகா', 1]] };
+  const original = planQuery('முருகா', 1, stats);
+  const snapshot = prepare(stats);
+  stats.terms[0]![1] = 5;
+  const refreshed = prepare(stats);
+  expect(planQuery('முருகா', 1, snapshot)).toEqual(original);
+  expect(planQuery('முருகா', 1, refreshed)).toEqual(planQuery('முருகா', 1, stats));
+  expect(planQuery('முருகா', 1, refreshed)).not.toEqual(original);
+  expect(planQuery('முருகா', 2, snapshot)).toEqual(planQuery('முருகா', 2, stats));
+  expect(Object.isFrozen(snapshot.terms[0])).toBe(true);
 });

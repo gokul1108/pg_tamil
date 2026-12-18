@@ -260,3 +260,10 @@ From W14 onward, the main session implements the tasks. Use only GPT 6.3 Astra
 with high reasoning for advice and independent review, including at gates.
 Keep advice and review in separate runs. This supersedes earlier model assignments
 and the two-model review directive. Human sign-off and evidence requirements remain.
+
+## CR-11 · Local search stress-test corrections
+
+- **Applied locally** on 18 December 2026. The original full-corpus run missed all 128 joined lyric crossings, accepted eight negative controls and repeatedly prepared 66,809 terms per request.
+- **Contract diff.** C6 and C10 allow verification against original Roman word boundaries. C8 admits three additional spelling conventions within the existing per-token and whole-plan limits. C10 specifies guarded typo repair, opening prefix scoring, evidence caps and exact adjacent-line verification. C15 adds the alternate D boundary statement for unspaced input within the existing D budget. C12 applies to explicit immutable WASM statistics snapshots. Stored keys, schema, bundle, verified tiers and public HTTP response shapes stay unchanged.
+- **Affected tasks.** T3.0, T3.4, T3.7, T4.0, T4.1a, T4.2a–b, T4.3 and T4.4a–b. Recheck with independent query and ranking fixtures, native/WASM parity, database and API tests, and the separate local benchmark. T4.5 remains subject to its existing gates.
+- **Advice.** GPT-6.3 Astra high recommended caching by statistics snapshot, verifying adjacent lyrics with original keys, and requiring corroborating evidence for typos. No formal quality gate decision was requested or recorded.

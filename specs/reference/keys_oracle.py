@@ -322,7 +322,7 @@ def sandhi_variants(toks):
     return out
 
 
-def spelling_alternatives(t):
+def spelling_alternatives(t, single_latin):
     alts = []  # (cost, new_token, occurrence_index)
     if t.endswith("am"):
         alts.append((200, t[:-2] + "um", len(t) - 2))
@@ -340,6 +340,10 @@ def spelling_alternatives(t):
             alts.append((400, t[:j] + "oa" + t[j + 1:], j)); j += 1
         else:
             j += 1
+    if single_latin and t.isascii() and len(t) >= 5:
+        for old, new in (("ny", "nj"), ("rr", "tr"), ("ye", "e")):
+            if (t.startswith(old) if old == "ye" else old in t):
+                alts.append((300, t.replace(old, new, 1), t.index(old)))
     alts.sort(key=lambda x: (x[0], x[1], x[2]))
     seen, keep = set(), []
     for c, nt, occ in alts:
@@ -351,7 +355,8 @@ def spelling_alternatives(t):
 
 
 def spelling_variants(toks):
-    choices = [[(0, t[1])] + (spelling_alternatives(t[1]) if t[0] == "latin" else []) for t in toks]
+    single_latin = sum(t[0] == "latin" for t in toks) == 1
+    choices = [[(0, t[1])] + (spelling_alternatives(t[1], single_latin) if t[0] == "latin" else []) for t in toks]
     if all(len(c) == 1 for c in choices):
         return []
     def state(vec):

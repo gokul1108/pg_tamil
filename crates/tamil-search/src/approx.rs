@@ -46,6 +46,143 @@ fn find(pattern: &[u8], text: &[u8], used: &[bool], from: usize) -> Option<Range
     best.map(|(_, a, b)| a..b)
 }
 
+/// One adjacent swap, only when the other term supplies exact evidence.
+/// Avoid expanding SQL variants or relaxing the edit budget for every token.
+fn swapped(pattern: &[u8], text: &[u8], used: &[bool]) -> Option<Range<usize>> {
+    if !(4..=32).contains(&pattern.len()) {
+        return None;
+    }
+    let start = text
+        .windows(pattern.len())
+        .enumerate()
+        .find_map(|(i, window)| {
+            let j = window.iter().zip(pattern).position(|(a, b)| a != b)?;
+            (j + 1 < pattern.len()
+                && window[j] == pattern[j + 1]
+                && window[j + 1] == pattern[j]
+                && window[j + 2..] == pattern[j + 2..]
+                && !used[i..i + pattern.len()].contains(&true))
+            .then_some(i)
+        })?;
+    Some(start..start + pattern.len())
+}
+
+// Swap before folding so that a broken digraph or vowel pair can be repaired.
+fn repaired_swap(raw: &str, mut matches: impl FnMut(&str) -> bool) -> bool {
+    if !raw.is_ascii() || !(4..=24).contains(&raw.len()) {
+        return false;
+    }
+    let mut bytes = raw.as_bytes().to_vec();
+    (1..bytes.len()).any(|i| {
+        if bytes[i - 1] == bytes[i] {
+            return false;
+        }
+        bytes.swap(i - 1, i);
+        let yes = std::str::from_utf8(&bytes).is_ok_and(|s| matches(&crate::roman_skeleton(s)));
+        bytes.swap(i - 1, i);
+        yes
+    })
+}
+
+/// A single joined Latin token has no independent second query token.
+/// Require an exact repaired prefix spanning two source words instead.
+fn joined_swap(variant: &Variant, candidate: &Candidate) -> Option<Range<usize>> {
+    let [token] = variant.tokens.as_slice() else {
+        return None;
+    };
+    if variant.cost != 0 || token.compact.is_some() || token.skeleton.len() < 10 {
+        return None;
+    }
+    let mut words = candidate.keys.roman_key.split_whitespace();
+    let (left, right) = (words.next()?, words.next()?);
+    let first = crate::roman_skeleton(left).len();
+    if first < 3 || first + 3 > token.text.len() {
+        return None;
+    }
+    let mut end = None;
+    repaired_swap(&token.text, |key| {
+        if key.len() < 10 || key.len() < first + 3 {
+            return false;
+        }
+        let source = &candidate.keys.roman_skeleton;
+        if source.starts_with(key) {
+            end = Some(key.len());
+        } else if source.starts_with(&key[..key.len() - 1]) {
+            // A final digraph or ntr fold can change when the user stops
+            // inside the second word. Verify against the actual prefix.
+            end = right.char_indices().skip(1).take(24).find_map(|(i, _)| {
+                (crate::roman_skeleton(&format!("{left} {}", &right[..i])) == key)
+                    .then_some(key.len() - 1)
+            });
+        }
+        end.is_some()
+    });
+    end.map(|len| 0..len)
+}
+
+/// The stored skeleton folds across spaces, so an ending consonant can
+/// also be the next term's initial. Verify the original two words before
+/// folding. This also handles a swap that broke a digraph (e.g. "th").
+fn word_pair(variant: &Variant, roman: &str) -> Option<Range<usize>> {
+    let [a, b] = variant.tokens.as_slice() else {
+        return None;
+    };
+    if a.compact.is_some() || b.compact.is_some() || a.skeleton.len() < 4 || b.skeleton.len() < 3 {
+        return None;
+    }
+    let mut words = roman.split_whitespace();
+    let (left, right) = (words.next()?, words.next()?);
+    let sa = crate::roman_skeleton(left);
+    let sb = crate::roman_skeleton(right);
+    let repair = |raw: &str, sk: &str, expected: &str| {
+        if !raw.is_ascii() || !sk.is_ascii() || !(4..=24).contains(&raw.len()) {
+            return false;
+        }
+        // A single dropped letter with a matching neighbouring word.
+        if expected.is_ascii() && sk.len() >= 4 && sk.len() + 1 == expected.len() {
+            let skip = sk
+                .bytes()
+                .zip(expected.bytes())
+                .take_while(|(a, b)| a == b)
+                .count();
+            if sk[skip..] == expected[skip + 1..] {
+                return true;
+            }
+        }
+        // Dropping the consonant between two identical vowels collapses
+        // the vowel pair as well (e.g. "pala" -> "paa" -> "pa").
+        if sk.len() + 2 == expected.len() && expected.is_ascii() {
+            let bytes = expected.as_bytes();
+            if (1..bytes.len() - 1).any(|i| {
+                b"aeiou".contains(&bytes[i - 1])
+                    && bytes[i - 1] == bytes[i + 1]
+                    && !b"aeiou".contains(&bytes[i])
+                    && sk[..i] == expected[..i]
+                    && sk[i..] == expected[i + 2..]
+            }) {
+                return true;
+            }
+        }
+        if sk.len() == expected.len()
+            && swapped(
+                sk.as_bytes(),
+                expected.as_bytes(),
+                &vec![false; expected.len()],
+            )
+            .is_some()
+        {
+            return true;
+        }
+        repaired_swap(raw, |s| s == expected)
+    };
+    if (b.skeleton == sb && (a.skeleton == sa || repair(&a.text, &a.skeleton, &sa)))
+        || (a.skeleton == sa && repair(&b.text, &b.skeleton, &sb))
+    {
+        return Some(0..crate::roman_skeleton(&format!("{left} {right}")).len());
+    }
+    None
+}
+
 /// Expand skeleton hits to the original C4 tokens. C7 may assign one
 /// character to units on both sides of a token boundary (CR-8).
 fn highlights(line: &str, hits: &[Range<usize>], version: RulesVersion) -> Vec<ByteSpan> {
@@ -110,6 +247,9 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
     let (mut n, mut pairs, mut total, mut covered) = (0u64, 0u64, 0u64, 0u64);
     let mut ubiquitous = true;
     let mut rare = false;
+    let mut exact_tokens = 0;
+    let mut short_tamil_edit = false;
+    let mut missing = None;
     for token in variant.tokens.iter().filter(|t| !t.skeleton.is_empty()) {
         let fragments = plan.fragments.get(token.source_tokens.clone())?;
         let weight = fragments.iter().map(|f| u64::from(f.idf_bp)).max()?;
@@ -124,6 +264,17 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
             }
         });
         if let Some(hit) = found {
+            if &text[hit.clone()] == pattern {
+                exact_tokens += 1;
+            } else if plan.tamil_only
+                && pattern.len() <= 4
+                && !token
+                    .compact
+                    .as_ref()
+                    .is_some_and(|key| candidate.keys.compact_ascii.contains(key))
+            {
+                short_tamil_edit = true;
+            }
             covered += weight;
             ubiquitous &= fragments.iter().all(|f| f.ubiquitous);
             rare |= weight >= 9000;
@@ -135,7 +286,78 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
             previous_end = Some(hit.end);
             hits.push(hit);
         } else {
+            missing = Some((n, token));
             previous_end = None;
+        }
+    }
+    // Finish ordinary matching first so a speculative swap can never
+    // take a span away from the other token's exact match.
+    if variant.tokens.len() == 2
+        && n == 2
+        && exact_tokens == 1
+        && let Some((index, token)) = missing
+        && token.compact.is_none()
+        && let Some(hit) = swapped(token.skeleton.as_bytes(), text, &used)
+    {
+        hits.insert(index as usize - 1, hit);
+        pairs = u64::from(hits[0].end <= hits[1].start);
+        covered = total;
+        ubiquitous = plan.fragments.iter().all(|f| f.ubiquitous);
+        rare = plan.fragments.iter().any(|f| f.idf_bp >= 9000);
+    }
+    if n == 1
+        && hits.is_empty()
+        && let Some(hit) = joined_swap(variant, candidate)
+    {
+        hits.push(hit);
+        covered = total;
+        ubiquitous = plan.fragments.iter().all(|f| f.ubiquitous);
+        rare = plan.fragments.iter().any(|f| f.idf_bp >= 9000);
+    }
+    // Folding the whole string can collapse repeated sounds at word
+    // boundaries. Only use the combined alignment with a strong trigram
+    // match, and highlight the interval we actually verified.
+    if n == 2 && (pairs == 0 || exact_tokens == 0) {
+        let pair = word_pair(variant, &candidate.keys.roman_key);
+        if pair.is_some() {
+            exact_tokens = 1;
+        }
+        let combined = pair.or_else(|| {
+            if hits.len() >= 2
+                || distance > 3500
+                || variant.text.len() < 8
+                || variant.tokens.iter().any(|t| t.skeleton.len() < 3)
+            {
+                return None;
+            }
+            let hit = find(variant.text.as_bytes(), text, &vec![false; text.len()], 0)?;
+            // A strong trigram distance can come entirely from the first
+            // token. Require distinct, ordered evidence for both terms.
+            let [left, right] = variant.tokens.as_slice() else {
+                return None;
+            };
+            let (a, b) = (left.skeleton.as_bytes(), right.skeleton.as_bytes());
+            if hit.len() <= a.len().max(b.len()) || hit.len() < 6 {
+                return None;
+            }
+            // Estimate the token boundary in the folded span proportionally.
+            // The second term may not borrow a trigram from the first one.
+            let split = ((hit.len() * a.len() + (a.len() + b.len()) / 2) / (a.len() + b.len()))
+                .clamp(3, hit.len() - 3);
+            let (x, y) = text[hit.clone()].split_at(split);
+            let anchored =
+                |part: &[u8], term: &[u8]| part.windows(3).any(|w| term.windows(3).any(|v| v == w));
+            if !anchored(x, a) || !anchored(y, b) {
+                return None;
+            }
+            Some(hit)
+        });
+        if let Some(hit) = combined {
+            hits = vec![hit];
+            covered = total;
+            pairs = 1;
+            ubiquitous = plan.fragments.iter().all(|f| f.ubiquitous);
+            rare = plan.fragments.iter().any(|f| f.idf_bp >= 9000);
         }
     }
     if hits.is_empty() {
@@ -151,7 +373,36 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
     let cost = (u64::from(variant.cost) * 10).min(10_000);
     let raw = (4500 * cov + 2000 * ord + 2500 * sim + 1000 * (10_000 - cost)) / 10_000;
     let mut score = u16::try_from(raw * 6999 / 10_000).ok()?;
-    if ubiquitous || total == 0 {
+    // Prefer an exact opening prefix for partial Latin input, without
+    // elevating rejected matches or outranking a verified match.
+    if !plan.tamil_only
+        && candidate.line_no == 1
+        && n <= 2
+        && (variant.cost == 0 || n == 1)
+        && plan.original.trim().chars().count() >= 7
+        && score >= plan.accept_threshold
+        && text.starts_with(variant.text.as_bytes())
+    {
+        score = score
+            .saturating_add(450 - variant.cost.min(300) / 3)
+            .min(6999);
+    }
+    // Avoid accepting two unrelated approximate fragments. Tamil input
+    // has an additional lossless representation to corroborate the match.
+    let weak = if plan.tamil_only && distance > 0 {
+        !plan.fragments.iter().any(|f| {
+            f.compact
+                .as_ref()
+                .is_some_and(|c| c.len() >= 3 && candidate.keys.compact_ascii.contains(c))
+        }) && !candidate.keys.roman_skeleton.contains(&variant.text)
+            && !(exact_tokens > 0
+                && variant.tokens.iter().any(|t| {
+                    !t.skeleton.is_empty() && candidate.keys.roman_skeleton.starts_with(&t.skeleton)
+                }))
+    } else {
+        n >= 2 && exact_tokens == 0 && distance > 5500
+    };
+    if ubiquitous || total == 0 || weak || (short_tamil_edit && distance > 3000 && n >= 2) {
         score = score.min(plan.accept_threshold.saturating_sub(1));
     }
     let mut evidence = Vec::new();
@@ -223,5 +474,20 @@ mod tests {
             proptest::prop_assert_eq!(find(pattern.as_bytes(),line.as_bytes(),&used,from),
                 expected.map(|(_,a,b)|a..b));
         }
+    }
+}
+
+#[cfg(test)]
+mod swap_tests {
+    use super::*;
+
+    #[test]
+    fn only_one_adjacent_swap_in_an_unused_interval() {
+        let mut used = [false; 8];
+        assert_eq!(swapped(b"maru", b"xxmrauxx", &used), Some(2..6));
+        used[3] = true;
+        assert_eq!(swapped(b"maru", b"xxmrauxx", &used), None);
+        assert_eq!(swapped(b"maru", b"muraxxxx", &[false; 8]), None);
+        assert_eq!(swapped(b"maru", b"amurxxxx", &[false; 8]), None);
     }
 }

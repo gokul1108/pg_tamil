@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   // Node loads these packages outside the bundle to preserve the wasm-pack
   // loader's relative path. Trace only runtime files, excluding tests.
   outputFileTracingIncludes: {
-    '/api/{analyze,search}': [
+    '/api/{analyze,search,feedback,admin/aliases}': [
       './node_modules/@pg-tamil/wasm/package.json',
       '../../../bindings/wasm/package.json',
       '../../../bindings/wasm/ts/**/*.ts',

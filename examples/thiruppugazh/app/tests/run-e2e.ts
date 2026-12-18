@@ -20,7 +20,7 @@ try {
   } finally {
     await writer.end();
   }
-  delete process.env.DATABASE_URL_WRITER;
+  process.env.ADMIN_TOKEN = crypto.randomUUID();
   url.searchParams.set('options', '-c role=tamil_reader -c statement_timeout=2000');
   const cli = fileURLToPath(import.meta.resolve('@playwright/test/cli'));
   const child = spawn(process.execPath, [cli, 'test', ...process.argv.slice(2)], {

@@ -13,6 +13,7 @@
     "prebuild": "pnpm --filter @pg-tamil/lib build"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-tamil": "5.3.1",
     "@pg-tamil/lib": "workspace:*",
     "@pg-tamil/wasm": "workspace:*",
     "next": "catalog:",

@@ -20,6 +20,7 @@
     "vitest": "catalog:"
   },
   "exports": {
+    "./core": "./core.ts",
     "./db/*": "./db/*.ts",
     "./search/*": "./search/*.ts"
   },

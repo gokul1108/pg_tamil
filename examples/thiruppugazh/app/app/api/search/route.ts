@@ -1,4 +1,4 @@
-import { isIP } from 'node:net';
+import { clientAddress } from '../clientAddress.ts';
 import { MAX_QUERY_SCALARS, queryLength } from '../queryLength.ts';
 import { rateLimit } from '@pg-tamil/lib/search/rateLimit';
 import type { SearchResponse } from '@pg-tamil/lib/search/search';
@@ -18,17 +18,6 @@ const errors = {
 function failure(code: keyof typeof errors): Response {
   const [status, message] = errors[code];
   return Response.json({ status: 'error', code, message }, { status });
-}
-
-// The ingress must overwrite X-Forwarded-For with the client address, or
-// append it as the final hop. Never trust an arbitrary first entry in a chain.
-function clientAddress(headers: Headers): string {
-  const ip = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? '';
-  switch (isIP(ip)) {
-    case 4: return ip;
-    case 6: return ip.includes('%') ? 'unknown' : new URL(`http://[${ip}]/`).hostname;
-    default: return 'unknown';
-  }
 }
 
 // Include module loading in the deadline and sanitize any loader failure.

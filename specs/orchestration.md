@@ -1,25 +1,19 @@
-# pg_tamil | Multi-model agent orchestration
+# pg_tamil | Agent orchestration
 
-**Status** Freeze candidate 6 (CR-1 to CR-7) · **Applies to** every task in [`phases.md`](phases.md) · **Owner** Orchestrator (Opus 5.5)
+**Status** Freeze candidate 6 (CR-1 to CR-7) · **Applies to** every task in [`phases.md`](phases.md) · **Owner** Main session
 
 This file says who does what, in which order, and how work moves from a task brief to a merged commit. The phases file says *what* to build. This file says *how the agents build it*.
 
 ## 1. Agent roster
 
-| Role | Model | How it runs | Writes | Never does |
-|---|---|---|---|---|
-| **Orchestrator** | Opus 5.5 (the main session) | Interactive session in the repository root | `specs/`, root files (workspace manifests, lockfiles, toolchain, CI, `docker/`), merge commits, small review fixes | Implement a whole task itself while implementers are free, except tasks assigned to Lane O |
-| **Advisor** | GPT 6.3 Astra | `delegate_task` → provider `codex`, model `gpt-6.3-astra`, `reasoningEffort: xhigh` at gates, `high` otherwise, role `review` or `design` | Advice memos (returned text) | Edit files or approve its own suggestions |
-| **Implementer** | Opus 5.5 | `delegate_task` → provider `claudeAgent`, model `claude-opus-5-5`, `effort: high`, role `implementation`, `isolation: "worktree"` | Code, tests and docs inside its task's owned paths; commits on its task branch | Touch `specs/`, root files, other lanes' paths or `main`; push to any remote |
-| **Reviewer** | Gemini 4 Neon | `delegate_task` → provider `antigravity`, model `gemini-4-neon`, `thought_level: high`, role `review`, `isolation: "shared"`. Always a fresh run | A review verdict (returned text) | Edit files; review fixtures it authored |
-| **Test author** | Gemini 4 Neon | Same provider, role `test`, `isolation: "worktree"`. A separate run from any reviewer run | Fixtures only, from `contracts.md` and the oracle alone | Read the implementation; review code |
-| **Project owner** | Human | Answers in this thread | Licences, credentials (through the secret mechanism), billable Neon operations, reader recruitment, `--final` authorization, gate sign-off | — |
+The [18 December owner directive](changes.md#owner-directive--18-december-2026)
+supersedes all earlier model assignments in the specs, including gate and prompt templates.
 
-Why these models:
-
-- **Opus implements.** It carries the most context and handles long TDD loops well.
-- **Gemini 4 Neon reviews and writes independent fixtures.** A different model family catches different mistakes. Fixtures written without seeing the code act as an independent oracle.
-- **GPT 6.3 Astra advises.** It is a third model family, used sparingly at decision points so that its judgement stays independent of day-to-day work.
+- The main session implements and tests the work.
+- For advice and independent review, use only Codex `gpt-6.3-astra` with
+  `reasoningEffort: high`. Use separate runs and keep reviews read-only.
+- The project owner handles licences, credentials, billable Neon operations,
+  reader recruitment, final-run authorization and gate sign-off.
 
 ## 2. Lanes and file ownership
 

@@ -253,3 +253,10 @@ The project owner asked to use GPT 6.3 Astra for review as well as advice. This 
   - Wiring `PG_TAMIL_PGRX_URL` into the `pgrx` CI job at T6.3.
   - `e2e` CI wiring at T2.3 and T4.4b.
 - **Next.** S0, which commits the specs and needs the owner's approval. Then W0.
+
+## Owner directive · 18 December 2026
+
+From W14 onward, the main session implements the tasks. Use only GPT 6.3 Astra
+with high reasoning for advice and independent review, including at gates.
+Keep advice and review in separate runs. This supersedes earlier model assignments
+and the two-model review directive. Human sign-off and evidence requirements remain.

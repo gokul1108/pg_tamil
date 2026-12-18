@@ -1,6 +1,6 @@
 # pg_tamil specs
 
-The implementation specs for pg_tamil, written to be executed by a team of agents running different models.
+The implementation specs for pg_tamil, maintained by the main session.
 
 | File | What it is | Who reads it |
 |---|---|---|
@@ -15,10 +15,8 @@ The implementation specs for pg_tamil, written to be executed by a team of agent
 
 | Role | Model |
 |---|---|
-| Orchestrator | Opus 5.5 (main session) |
-| Advisor | GPT 6.3 Astra |
-| Implementers | Opus 5.5 |
-| Reviewer and independent test author | Gemini 4 Neon |
+| Implementation and tests | Main session |
+| Advisor and independent reviewer | GPT 6.3 Astra (high), separate runs |
 | Licences, credentials, readers, gate sign-off | Project owner |
 
 ## Reading order for a new agent

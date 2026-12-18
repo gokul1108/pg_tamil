@@ -106,8 +106,8 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T4.4b | HTTP route, deadline, rate limit | D | Main session | T4.4a, T2.3 | ✅ | W13 5774149, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
 | G3f | G3 final: opening-line spellings reach the candidate set | — | Advisor | T4.2b, Q.1 | ⬜ | |
 | T4.5 | Run D and decision-gate report | C | Opus 5.5 | T0.5, T4.4b, Q.6, G3f | ⬜ | |
-| T5.1 | Search UI, song context, feedback | D | Opus 5.5 | T4.4b | ⬜ | |
-| T5.2 | Alias review admin (owns `lib/db/aliases.ts`, a Lane B exception) | D | Opus 5.5 | T4.4b | ⬜ | |
+| T5.1 | Search UI, song context, feedback | D | Main session | T4.4b | ✅ | W14, Astra high review findings fixed and verified |
+| T5.2 | Alias review admin (owns `lib/db/aliases.ts`, a Lane B exception) | D | Main session | T4.4b | ✅ | W14, Astra high review findings fixed and verified |
 | T5.3 | Neon walkthrough and latency regimes | B | Opus 5.5 | T4.4b, H1 | ⬜ | |
 | T5.4 | Benchmark report generator | C | Opus 5.5 | T4.5 | ⬜ | |
 | Q.1 | Recruit readers, collect spellings | — | Project owner | H0 | ⬜ | |

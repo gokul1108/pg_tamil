@@ -69,6 +69,27 @@ address resets its allowance when it returns.
 
 See the [G3 evidence and reader protocol](docs/gates/G3.md) for the separate pilot check.
 
+## Search and review
+
+After configuring the reader and editions above, run `pnpm --filter @pg-tamil/app start`
+and open `http://localhost:3100/`. Choose an edition if several are configured.
+Search for `muthai tharu pathi` or `முத்தை சரவண` in the sample. Follow a song link
+to see the matching lines in context. Correct and Wrong record the query and line ID
+in `search_feedback`. The reader has insert-only access to feedback. Feedback requests
+have a 16 KiB body limit and a separate per-IP allowance of 30 requests per minute.
+
+For alias review, run a separate private instance with `DATABASE_URL_WRITER` and
+`ADMIN_TOKEN`. Configure an authenticated reverse proxy to overwrite `x-admin-token`
+with that secret for authorized reviewers on both `/admin/aliases` and
+`/api/admin/aliases`. Keep the secret out of browser code and URLs.
+Use the search API's `line_id` and UTF-8 byte offsets into `original_line` (end exclusive).
+The review page highlights the proposed range. Approval indexes the alias immediately.
+Editing the original text invalidates the alias. Propose a new range against the edited line.
+
+Run the production checks against a disposable sample database with
+`pnpm --filter @pg-tamil/app test:e2e` after building. Set `E2E_PORT=3317` if
+port 3100 is occupied. The runner generates its own admin token.
+
 ## Licence
 
 Code is licensed under [Apache-2.0](LICENSE). Lyric text in fixtures is limited and marked; see

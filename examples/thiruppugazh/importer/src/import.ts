@@ -61,7 +61,11 @@ export async function writeSource(client: PoolClient, manifest: EditionManifest)
 
 /** Write source rows only. The caller supplies a checked-out client outside a transaction. */
 export async function importEdition(client: pg.PoolClient, dir: string): Promise<ImportReport> {
-  const manifest = await parseManifest(dir);
+  return importSnapshot(client, await parseManifest(dir));
+}
+
+/** Import the exact parsed source that a caller has already validated. */
+export async function importSnapshot(client: pg.PoolClient, manifest: EditionManifest): Promise<ImportReport> {
   await client.query('BEGIN');
   try {
     const report = await writeSource(client, manifest);

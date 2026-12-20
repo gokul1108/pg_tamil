@@ -5,11 +5,20 @@
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@types/pg": "8.23.1"
+  },
+  "dependencies": {
+    "@pg-tamil/harness": "workspace:0.1.0",
+    "@pg-tamil/importer": "workspace:0.1.0",
+    "@pg-tamil/sql": "workspace:0.1.0",
+    "pg": "8.23.1",
+    "@pg-tamil/label-tools": "workspace:0.1.0"
   }
 }

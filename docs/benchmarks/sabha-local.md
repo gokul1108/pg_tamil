@@ -1,8 +1,59 @@
-# Thiruppugazh local search benchmark · 18 December 2026
+# Thiruppugazh local evaluation · 20 December 2026
+
+All 11 previous top-five misses now rank first. Both previously failing negative controls now return no accepted songs. Among 14,473 paired cases, 14,189 of 14,203 positive cases reached the top five. There were 240 negative controls and 30 unscored ambiguous queries. The pooled score reflects the mix of synthetic queries, including cases used for tuning. Use the separate samples below to judge generalization.
+
+## Retrieval by song
+
+Both engines used the same 1,338 songs and 25,186 Tamil lyric lines from the generated Sabha index at `4d5bdcb`. The raw collection contains 25,226 lines. No curated aliases participated. Each result counts the first accepted song matching a target, excluding suggestions. Sabha uses merged local and compiled lyrics results with a 25-result server limit.
+
+| Sample | Cases | pg-tamil first | pg-tamil top five | Sabha first | Sabha top five |
+|---|---:|---:|---:|---:|---:|
+| Tamil and Latin openings | 2,676 | 2,676 | 2,676 | 2,676 | 2,676 |
+| Familiar probes | 31 | 31 | 31 | 27 | 27 |
+| Two development challenge sets | 4,096 | 4,068 | 4,096 | 2,332 | 2,364 |
+| Separate challenge set | 2,048 | 2,025 | 2,039 | 1,170 | 1,181 |
+| Interior Tamil | 1,338 | 1,338 | 1,338 | 1,337 | 1,338 |
+| Interior Latin | 1,338 | 1,337 | 1,338 | 1,337 | 1,338 |
+| Interior Latin with one deletion | 1,338 | 1,333 | 1,336 | 489 | 492 |
+| Different lines with one deletion | 1,338 | 1,333 | 1,335 | 510 | 511 |
+| Negative controls returning songs, lower is better | 240 | 0 | 0 | 5 | 5 |
+
+The two development sets cover 187 and 183 source songs. They gained 33 first-place and 11 top-five hits over `d3dc5f5`, with no prior first-place losses. Both supporting lines appeared for all 512 adjacent challenges. The exact distant pair appeared for 254 of 256, with earlier occurrences of repeated words cited in the other two. The third set covers 190 other source songs. All three use 16 transformations favoring distinctive words and include songs also tested by opening.
+
+The interior check uses deterministic sampling from every song without selecting for distinctive words. It excludes opening and closing lines and requires at least seven characters. A Latin deletion removes one randomly selected letter other than the first or last letter. The second deletion check used a different source line in every song and was generated after the scoring change. It was left untuned. The first deletion check improved from 1,293 to 1,336 top-five hits. All 43 recovered cases ranked first.
+
+Shared lines allow any exact source after case, whitespace and NFC normalization for the interior samples. For deletions the accepted songs come from the original intact line. Strict opening first place was 2,674 for each engine because songs 205 and 206 share an opening. Strict pg-tamil first-place counts for interior Tamil, Latin and the initial deletion sample were 1,332, 1,331 and 1,327.
+
+## Residual errors
+
+Of the 14 missed targets, eight queries produced no confident match, two ranked the target seventh or eleventh, and four returned other songs only. One target was absent from the candidate songs. The five misses from both full-line deletion sets were abstentions. The other nine arose on the separate challenge set, including three damaged mixed-script inputs and two Latin deletions. Candidate membership alone does not verify that the intended line reached ranking. All paired workers completed without errors.
+
+## Local performance
+
+Production Next.js on loopback and local PostgreSQL 17 in Docker. The first measured API request took 97 ms, previously 457 ms. After explicit statistics invalidation the median next service request fell from 354.62 ms to 20.15 ms over five cycles. An immediate repeat took 20.57 ms median. Live search now loads only matching statistics alongside candidate retrieval. All 64 diagnostic plans matched the full 66,809-term snapshot.
+
+| Clients | Requests | Previous p50 / p95 in ms | Current p50 / p95 in ms |
+|---:|---:|---:|---:|
+| 1 | 64 | 13.01 / 53.95 | 14.78 / 56.73 |
+| 4 | 32 | 15.37 / 56.78 | 18.97 / 59.88 |
+| 8 | 32 | 20.17 / 54.94 | 23.28 / 60.37 |
+| 16 | 32 | 31.67 / 66.66 | 39.47 / 75.97 |
+
+All 160 requests returned HTTP 200 and all 16 boundary checks passed. Warm p95 rose by about 14% at 16 clients. That load comprised just two batches. These are local measurements on different runs, with nearest-rank percentiles. In-process Sabha timing and concurrent retrieval worker timings are excluded from the HTTP comparison.
+
+A separate service test scheduled 560 requests at eight per second over 70 seconds across eight query types. All 560 met their expected top-five or abstention checks without errors. Median latency was 19.45 ms, p95 was 35.98 ms and the maximum was 92.37 ms. This is a paced service check across the former 60-second refresh interval. It does not measure maximum throughput.
+
+## Next phase rehearsal
+
+Two fresh local databases returned byte-identical reports for 50 generated queries over all 1,338 songs. Top-five source-line matches were 20 for NFC substrings, 10 for PostgreSQL simple full-text search and 39 for independent transliteration with trigram similarity. Run C uses a local 0.50 similarity cutoff. The rehearsal used proposed synthetic cases in memory. The file-based command requires approved development labels. These results do not satisfy H0, G0, G3 final or G4.
+
+---
+
+## Earlier run · 18 December 2026
 
 The revised pg_tamil search recovered all 196 original top-five misses. On a separate set of 2,048 generated queries it missed 11. Use the separate sample to judge what remains difficult. The original queries informed implementation decisions.
 
-## Retrieval
+### Retrieval
 
 Both engines searched the same 1,338 songs and 25,186 cleaned Tamil lines from the local Sabha lyrics index. The raw 25,226-line collection includes material omitted by the index. No curated aliases were added. The comparison uses pg_tamil before CR-11 at `48d2984`, pg_tamil with CR-11, and the local Sabha checkout at `4d5bdcb`. The imported corpus digest was identical across pg_tamil runs.
 
@@ -34,7 +85,7 @@ No previous first-place or top-five successes dropped below their respective cut
 
 The 11 additional top-five misses include four combined Latin errors, three damaged mixed-script queries, two transpositions, one independent transliteration and one prefix. Four targets ranked sixth through ninth. Seven were absent from accepted songs, including two abstentions. Additional controls comprised 40 unrelated phrases and 80 constructed pairs from different songs. One of each returned results.
 
-## Local performance
+### Local performance
 
 Production Next.js on loopback, Node 24.21.0, local PostgreSQL 17.12 in Docker, Apple M5 Pro. Warm client timings include HTTP through JSON receipt. Each level used the same mix as before, in synchronized batches. Percentiles use nearest rank and include failures. Worker timings are excluded. The Sabha engine runs in memory, so there is no direct HTTP speed comparison.
 

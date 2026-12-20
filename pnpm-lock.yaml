@@ -67,10 +67,29 @@ importers:
         version: 7.0.2
 
   benchmarks/thiruppugazh/baselines:
+    dependencies:
+      '@pg-tamil/harness':
+        specifier: workspace:0.1.0
+        version: link:../harness
+      '@pg-tamil/importer':
+        specifier: workspace:0.1.0
+        version: link:../../../examples/thiruppugazh/importer
+      '@pg-tamil/label-tools':
+        specifier: workspace:0.1.0
+        version: link:../labels/tools
+      '@pg-tamil/sql':
+        specifier: workspace:0.1.0
+        version: link:../../../sql
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

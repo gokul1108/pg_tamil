@@ -5,7 +5,8 @@
   "type": "module",
   "license": "Apache-2.0",
   "exports": {
-    "./from-csv": "./src/fromCsv.ts"
+    "./from-csv": "./src/fromCsv.ts",
+    "./validate": "./src/validate.ts"
   },
   "scripts": {
     "test": "vitest run --passWithNoTests",

@@ -90,7 +90,7 @@ pnpm neon:latency --queries fixtures/search/plan-table.jsonl
 
 The runner measures the server-side search function, including WASM and database
 work, without HTTP routing, rate limits or network time from a browser. It keeps
-one Node process, its edition cache and the normal 60-second term-statistics TTL.
+one Node process and its edition cache. Each search reads document frequencies for its query skeletons in parallel with candidate retrieval.
 Each regime cycles through the query file in order.
 
 - Warm up once per query, then time 200 sequential searches.

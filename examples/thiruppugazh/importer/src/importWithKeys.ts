@@ -3,10 +3,10 @@ import { safeId, withTransaction, type Pool } from '@pg-tamil/lib/db/client';
 import { ensureRulesVersion } from '@pg-tamil/lib/db/rules';
 import { rebuildTermStats } from '@pg-tamil/lib/db/stats';
 import { prepareSong, writeDerived } from '@pg-tamil/lib/db/write';
-import { parseManifest, writeSource, type ImportReport } from './import.ts';
+import { parseManifest, writeSource, type EditionManifest, type ImportReport } from './import.ts';
 
-export async function importEditionWithKeys(pool: Pool, dir: string): Promise<ImportReport> {
-  const manifest = await parseManifest(dir);
+export async function importEditionWithKeys(pool: Pool, edition: string | EditionManifest): Promise<ImportReport> {
+  const manifest = typeof edition === 'string' ? await parseManifest(edition) : edition;
   const prepared = manifest.songs.map(song => prepareSong(song.lines));
   const report = await withTransaction(pool, async c => {
     await ensureRulesVersion(c);

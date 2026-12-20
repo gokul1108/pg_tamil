@@ -31,7 +31,7 @@ test('sample measures the real Branch C rank and distance without passing the pi
   expect(report.songs).toBe(5);
   expect(report.rows[0]).toEqual({
     query: 'muthai tharu pathi', literal_skeleton: 'mutaitarupati',
-    rank: 1, skeleton_distance_bp: 714, passed: true,
+    rank: 1, production_rank: 1, production_distance_bp: 714, skeleton_distance_bp: 714, passed: true,
   });
   expect(report.rows[1]).toMatchObject({ rank: null, passed: false });
   expect(report.rows[2]).toMatchObject({ query: '123', error: 'EmptyQuery', passed: false });

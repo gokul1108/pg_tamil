@@ -340,9 +340,9 @@ def spelling_alternatives(t, single_latin):
             alts.append((400, t[:j] + "oa" + t[j + 1:], j)); j += 1
         else:
             j += 1
-    if single_latin and t.isascii() and len(t) >= 5:
+    if t.isascii() and len(t) >= 5:
         for old, new in (("ny", "nj"), ("rr", "tr"), ("ye", "e")):
-            if (t.startswith(old) if old == "ye" else old in t):
+            if (single_latin or old == "rr") and (t.startswith(old) if old == "ye" else old in t):
                 alts.append((300, t.replace(old, new, 1), t.index(old)))
     alts.sort(key=lambda x: (x[0], x[1], x[2]))
     seen, keep = set(), []

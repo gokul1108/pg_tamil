@@ -2,7 +2,7 @@
 // No filesystem reads or SQL assembly take place during a search.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const names = ['a_literal', 'b_compact', 'c_skeleton', 'd_song', 'd_boundary', 'e_alias'] as const;
+const names = ['a_literal', 'b_compact', 'c_skeleton', 'c_opening', 'd_song', 'd_boundary', 'e_alias'] as const;
 const statements = names.map(name => {
   const file = new URL(`../../../../sql/candidates/${name}.sql`, import.meta.url);
   return [name, readFileSync(file, 'utf8')];

@@ -1,10 +1,12 @@
 // Generate G3 evidence from pre-split reader submissions. No ranking, alias
 // fallback or evaluation split participates in the Branch C retrieval check.
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { migrate, testDatabase, withClient } from '@pg-tamil/sql/db';
 import { fromCsv } from '@pg-tamil/label-tools/from-csv';
-import { parseManifest } from '@pg-tamil/importer/source';
+import { parseManifest, type EditionManifest } from '@pg-tamil/importer/source';
 import { importEditionWithKeys } from '@pg-tamil/importer/with-keys';
 import { BUNDLE_SHA256, planQuery, RULES_VERSION } from '@pg-tamil/wasm';
 import { loadTermStats } from '@pg-tamil/lib/db/stats';
@@ -38,7 +40,7 @@ export function openingLine(hits: Hit[]) {
   };
 }
 
-export async function measure(dir: string, queries: string[]) {
+export async function measure(edition: string | EditionManifest, queries: string[]) {
   const db = await testDatabase();
   const writer = new pg.Pool({ connectionString: db.url, options: '-c role=tamil_writer' });
   const reader = new pg.Pool({ connectionString: db.url, options: '-c role=tamil_reader -c statement_timeout=2000' });
@@ -47,7 +49,7 @@ export async function measure(dir: string, queries: string[]) {
   }
   try {
     await withClient(db.url, migrate);
-    const { editionId, songs } = await importEditionWithKeys(writer, dir);
+    const { editionId, songs } = await importEditionWithKeys(writer, edition);
     const stats = await loadTermStats(reader, RULES_VERSION, editionId);
     const rows = [];
     for (const query of queries) {
@@ -57,9 +59,13 @@ export async function measure(dir: string, queries: string[]) {
         continue;
       }
       const plan = result.value;
-      const hits = await fetchCandidates(reader, plan, RULES_VERSION, editionId);
+      const hits = await fetchCandidates(reader, plan, RULES_VERSION, editionId, { openingPrefixes: false });
       const literal = plan.skeleton_variants.find(v => v.kind === 'literal');
-      rows.push({ query, literal_skeleton: literal?.text ?? null, ...openingLine(hits) });
+      const raw = openingLine(hits);
+      const production = openingLine(await fetchCandidates(reader, plan, RULES_VERSION, editionId));
+      rows.push({ query, literal_skeleton: literal?.text ?? null, ...raw,
+        production_rank: production.rank, production_distance_bp: production.skeleton_distance_bp,
+        passed: raw.passed && production.passed });
     }
     return { songs, rows };
   } finally {
@@ -76,9 +82,9 @@ async function main() {
   if (positionals.length !== 1 || !values.edition) throw new Error('Usage: pnpm gate:g3 <csv> --edition <dir>');
   const pilot = await parseManifest(values.edition);
   if (pilot.songs.length < 20) throw new Error('G3 requires the licensed 20-song pilot.');
-  const labels = await fromCsv(positionals[0]!, values.edition);
+  const labels = await fromCsv(positionals[0]!, pilot);
   const readers = checkSpellings(labels);
-  const { songs, rows } = await measure(values.edition, labels.map(l => l.query)).catch(() => {
+  const { songs, rows } = await measure(pilot, labels.map(l => l.query)).catch(() => {
     throw new Error('G3 measurement failed. Check local PostgreSQL, pilot import and query inputs.');
   });
   if (songs !== pilot.songs.length) throw new Error('Pilot size changed during measurement.');
@@ -90,7 +96,7 @@ async function main() {
   if (!rows.every(row => row.passed)) process.exitCode = 1;
 }
 
-if (import.meta.main) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(error => {
     console.error((error as Error).message);
     process.exitCode = 2;

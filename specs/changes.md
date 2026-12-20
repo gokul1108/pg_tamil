@@ -267,3 +267,16 @@ and the two-model review directive. Human sign-off and evidence requirements rem
 - **Contract diff.** C6 and C10 allow verification against original Roman word boundaries. C8 admits three additional spelling conventions within the existing per-token and whole-plan limits. C10 specifies guarded typo repair, opening prefix scoring, evidence caps and exact adjacent-line verification. C15 adds the alternate D boundary statement for unspaced input within the existing D budget. C12 applies to explicit immutable WASM statistics snapshots. Stored keys, schema, bundle, verified tiers and public HTTP response shapes stay unchanged.
 - **Affected tasks.** T3.0, T3.4, T3.7, T4.0, T4.1a, T4.2a–b, T4.3 and T4.4a–b. Recheck with independent query and ranking fixtures, native/WASM parity, database and API tests, and the separate local benchmark. T4.5 remains subject to its existing gates.
 - **Advice.** GPT-6.3 Astra high recommended caching by statistics snapshot, verifying adjacent lyrics with original keys, and requiring corroborating evidence for typos. No formal quality gate decision was requested or recorded.
+
+## CR-12 · Query statistics and corroborated opening matches
+
+- **Applied locally** on 18 December 2026. The second synthetic sample exposed missed openings, ambiguous cross-line terms, and a costly full-statistics reload.
+- **Contract diff.** C8 permits a bounded retroflex alternative across words. C10 adds independent prefix verification and score limits, strengthens distant Tamil evidence and specifies per-query statistics. C15 adds an opening supplement within C's limits. The G3 check measures both candidate paths. No stored keys, schema, or API response shapes changed.
+- **Affected tasks.** T3.4, T3.7, T4.1a, T4.2a–b, T4.3, T4.4a–b, G3 final and the T5.3 cache description. Recheck native fixtures, parity, SQL, application tests and both local samples.
+- **Advice.** GPT-6.3 Astra high recommended a scoped statistics query, literal prefix retrieval, and independent word-level corroboration. The first review requested separate G3 measurements, preservation of exact evidence and protection for adjacent compound matches. Follow-up review covered repeated occurrences, punctuation, minimum repaired length and importing the validated edition snapshot. Formal gate evidence remains pending.
+
+## CR-13 · Full-line Latin evidence
+
+- **Applied locally** on 20 December 2026. In a separate interior-line sample 45 damaged queries reached the correct Branch C line but missed acceptance. Folding adjacent words together can hide evidence at the boundary.
+- **Contract diff.** C10 permits a bounded comparison of all Roman words in order with at least two independently exact words. This uses the same candidate, variant, distance and confidence caps. No changes to retrieval limits, stored keys or public types.
+- **Affected tasks.** T4.3 and T4.4a–b. Check the bounded distance against an independent reference, run negative and coverage tests, verify WASM parity and repeat the benchmark on a second set of interior lines. These are local experiments with generated queries.

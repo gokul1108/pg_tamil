@@ -75,3 +75,21 @@ export async function rebuildTermStats(pool: Pool, version: number, editionId: n
   });
   invalidateTermStats(editionId);
 }
+
+/** C8 weights depend only on literal fragment skeletons. Return the original
+ * terms, including all collisions, so Rust still computes the maximum df. */
+export async function loadQueryStats(
+  pool: Pick<Pool, 'query'>, version: number, editionId: number, skeletons: string[],
+): Promise<TermStats> {
+  const { rows } = await pool.query<{ n: number; term: string | null; df: number }>(
+    `SELECT c.song_count AS n, t.term, t.song_count AS df
+     FROM corpus_stats c LEFT JOIN term_stats t
+       ON t.edition_id=c.edition_id AND t.rules_version=c.rules_version
+       AND t.term_skeleton=ANY($3::text[])
+     WHERE c.rules_version=$1 AND c.edition_id=$2`,
+    [version, editionId, [...new Set(skeletons)]],
+  );
+  const terms: TermStats['terms'] = [];
+  for (const row of rows) if (row.term !== null) terms.push([row.term, row.df]);
+  return { song_count: rows[0]?.n ?? 0, terms };
+}

@@ -31,10 +31,10 @@ function wrap(text: string): string {
   return '%' + text.replace(/[\\%_]/g, '\\$&') + '%';
 }
 
-/** C15. Each branch uses a single unnamed statement and can use a different
- * backend connection. Promise.all retains A–E order regardless of finish time. */
+/** C15. Each statement can use a different backend connection. Promise.all retains A–E order regardless of finish time. */
 export async function fetchCandidates(
   pool: Pick<Pool, 'query'>, plan: QueryPlanInput, version: number, editionId: number,
+  { openingPrefixes = true } = {},
 ): Promise<Candidate<ByteSpan>[]> {
   const branches: Promise<Candidate<ByteSpan>[]>[] = [];
   function run(statement: string, first: string | (string | null)[], fourth?: (string | null)[]) {
@@ -49,7 +49,34 @@ export async function fetchCandidates(
   if (plan.literal !== null) run(sql.a_literal, plan.literal);
   const patterns = compact.filter(long).map(wrap);
   if (patterns.length) run(sql.b_compact, patterns);
-  if (plan.fuzzy_enabled && skeletons.length) run(sql.c_skeleton, skeletons);
+  if (plan.fuzzy_enabled && skeletons.length) {
+    const [first, second] = plan.tokens;
+    const roman = first?.script === 'latin' && !second && first.text.length >= 7 &&
+      first.text.length <= 24 && skeletons[0]!.length <= 6 ? first.text.toLowerCase() : null;
+    const tamil = first?.script === 'tamil' && first.text.length >= 4 &&
+      second?.script === 'latin' && second.text.length >= 4 && plan.tokens.length === 2 ? first.text : null;
+    if (openingPrefixes && (roman || tamil)) {
+      const id = safeId(editionId);
+      const stems = plan.skeleton_variants.map(v => v.tokens[1]?.skeleton.replace(/a$/, ''))
+        .filter((s): s is string => !!s && s.length >= 3).map(wrap);
+      branches.push(Promise.all([
+        pool.query<CandidateRow>(sql.c_skeleton, [skeletons, version, id]),
+        pool.query<CandidateRow>(sql.c_opening, [skeletons[0], version, id, roman, tamil, stems]),
+      ]).then(([knn, openings]) => {
+        // Retain KNN's best variant for duplicates. Reserve at most eight
+        // literal slots without displacing any exact distance-zero match.
+        const existing = new Set(knn.rows.map(row => row.line_id));
+        const extra = openings.rows.filter(row => !existing.has(row.line_id));
+        const rows = [...knn.rows, ...extra];
+        const priority = (row: CandidateRow) => row.skeleton_distance_bp === 0 ? 0 : extra.includes(row) ? 1 : 2;
+        rows.sort((a, b) => priority(a) - priority(b));
+        let literal = 0;
+        return rows.filter(row => row.variant_index !== 0 || ++literal <= 50).slice(0, 100)
+          .sort((a, b) => a.skeleton_distance_bp! - b.skeleton_distance_bp! ||
+            safeId(a.line_id) - safeId(b.line_id)).map(candidate);
+      }));
+    } else run(sql.c_skeleton, skeletons);
+  }
   // An unassigned Tamil scalar in an imported word can split it into
   // two searchable fragments without a real word boundary.
   const joinedTamil = plan.tamil_only && plan.fragments.length === 2 &&

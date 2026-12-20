@@ -555,3 +555,10 @@ fn alternative_romanizations_for_single_word_lookups() {
     assert!(plan("yenyorrooe").skeleton_variants.len() <= 4);
     assert_eq!(plan("yem").skeleton_variants.len(), 1);
 }
+
+#[test]
+fn repeated_retroflex_spelling_is_bounded_across_tokens() {
+    let p = plan("erraa varraa");
+    assert!(p.skeleton_variants.iter().any(|v| v.text == "etravatra"));
+    assert!(p.skeleton_variants.len() <= 8);
+}

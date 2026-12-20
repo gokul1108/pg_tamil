@@ -328,3 +328,86 @@ fn speculative_swap_does_not_steal_exact_evidence() {
     assert!(!hit.evidence.contains(&OrderedTerms));
     assert_eq!(hit.spans, [ByteSpan::from(0..4)]);
 }
+
+#[test]
+fn strong_repaired_prefix_outranks_a_loose_substring() {
+    let repaired = approximate_case("thleithitumba", "theliththi dumbala", 5000);
+    let loose = approximate_case("thleithitumba", "vilai thithumba", 3500);
+    assert!(repaired.results[0].score > loose.results.first().map_or(0, |l| l.score));
+    assert!(
+        !approximate_case("kaorththey", "karoth theyni", 7400)
+            .results
+            .is_empty()
+    );
+}
+
+#[test]
+fn mixed_prefix_requires_a_word_boundary_and_confirming_second_word() {
+    let q = "தண்ட nunda";
+    assert!(!approximate_case(q, "தண்டே னுண்டே", 5000).results.is_empty());
+    assert!(approximate_case(q, "தண்டே மலர்", 5000).results.is_empty());
+}
+
+#[test]
+fn exact_words_take_precedence_over_a_repaired_prefix() {
+    let result = approximate_case("mair kavi", "mari kavi mair kavi end", 1500);
+    assert_eq!(result.results[0].spans, [ByteSpan::from(10..19)]);
+}
+
+#[test]
+fn adjacent_compounds_allow_partial_terms() {
+    let mut case = input(31);
+    case.plan = plan_query("முத்தை சத்தி", RulesVersion::V1, &TermStats::empty()).unwrap();
+    assert_eq!(rank(&case.plan, &case.candidates).songs[0].score, 7000);
+    case.candidates[0].line_no += 20;
+    assert!(rank(&case.plan, &case.candidates).songs.is_empty());
+}
+
+#[test]
+fn later_adjacent_compounds_supply_both_supporting_lines() {
+    let mut case = input(31);
+    case.plan = plan_query("முத்தை சத்தி", RulesVersion::V1, &TermStats::empty()).unwrap();
+    case.candidates.sort_by_key(|c| c.line_no);
+    let mut repeated = case.candidates[0].clone();
+    repeated.line_id += 100;
+    repeated.line_no = 8;
+    case.candidates[1].line_no = 9;
+    case.candidates.push(repeated);
+    assert_eq!(
+        rank(&case.plan, &case.candidates).songs[0].supporting_line_nos,
+        [8, 9]
+    );
+}
+
+#[test]
+fn distant_whole_word_can_end_in_punctuation() {
+    let mut case = input(31);
+    case.plan = plan_query("முத்தை சத்தி", RulesVersion::V1, &TermStats::empty()).unwrap();
+    case.candidates.sort_by_key(|c| c.line_no);
+    case.candidates[1].line_no = 9;
+    for text in ["முத்தை,", "முத்தை."] {
+        case.candidates[0].original_text = text.into();
+        case.candidates[0].keys = tamil_search::line_keys(text, RulesVersion::V1).unwrap();
+        assert_eq!(rank(&case.plan, &case.candidates).songs[0].score, 7000);
+    }
+}
+
+#[test]
+fn repaired_two_word_prefix_must_still_have_seven_folded_letters() {
+    let r = approximate_case("kala vin", "kaal vinai", 5000);
+    assert!(r.results.iter().all(|line| line.score < 6899));
+}
+
+#[test]
+fn deletion_in_a_short_interior_word_has_full_line_support() {
+    let text = "malar vele kumaran";
+    let r = approximate_case("malar vle kumaran", text, 2700);
+    assert!(r.results[0].evidence.contains(&OrderedTerms));
+    assert_eq!(r.results[0].spans, [ByteSpan::from(0..text.len())]);
+    let r = approximate_case("malar pul kumaran", text, 2700);
+    assert!(
+        r.results
+            .iter()
+            .all(|hit| !hit.evidence.contains(&OrderedTerms))
+    );
+}

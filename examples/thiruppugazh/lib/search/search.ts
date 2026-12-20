@@ -3,7 +3,7 @@ import {
   type RankedLine, type RankedSong, type RankStatus,
 } from '../core.ts';
 import { getPool } from '../db/client.ts';
-import { loadTermStats } from '../db/stats.ts';
+import { loadQueryStats } from '../db/stats.ts';
 import { analysisValue } from '../db/write.ts';
 import { fetchCandidates } from './candidates.ts';
 import { resolveEdition } from './editions.ts';
@@ -31,11 +31,14 @@ export async function searchDetailed(query: string, { edition, signal }: SearchO
   const id = await resolveEdition(edition);
   signal?.throwIfAborted();
   const pool = getPool('reader');
-  const stats = await loadTermStats(pool, RULES_VERSION, id);
+  // Candidate keys are independent of IDF. Fetch both inputs concurrently.
+  const draft = analysisValue(planQuery(query, RULES_VERSION, { song_count: 0, terms: [] }));
+  const [stats, candidates] = await Promise.all([
+    loadQueryStats(pool, RULES_VERSION, id, draft.fragments.map(f => f.skeleton)),
+    fetchCandidates(pool, draft, RULES_VERSION, id),
+  ]);
   signal?.throwIfAborted();
   const plan = analysisValue(planQuery(query, RULES_VERSION, stats));
-  const candidates = await fetchCandidates(pool, plan, RULES_VERSION, id);
-  signal?.throwIfAborted();
   const ranking = analysisValue(rank(plan, candidates));
 
   // Match the winning revision if different branches observed a concurrent edit.

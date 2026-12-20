@@ -46,3 +46,24 @@ test('cached statistics expire after 60 seconds and rebuild invalidates immediat
     expect(await loadTermStats(db.pool, 1, id)).toMatchObject({ song_count: 5 });
   } finally { clock.mockRestore(); }
 });
+
+test('query-scoped stats preserve collision maxima, absent terms and empty editions', async () => {
+  const { loadQueryStats } = await import('../stats.ts');
+  const { planQuery } = await import('@pg-tamil/wasm');
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`INSERT INTO term_stats (edition_id,rules_version,term,term_skeleton,song_count)
+      VALUES ($1,1,'palli','pali',3), ($1,1,'pali','pali',5)`, [id]);
+    const scoped = await loadQueryStats(client, 1, id, ['pali', 'pali', 'zzzz']);
+    expect(new Map(scoped.terms)).toEqual(new Map([['பல்லி', 1], ['பள்ளி', 1], ['palli', 3], ['pali', 5]]));
+    const all = await client.query('SELECT term, song_count FROM term_stats WHERE edition_id=$1 AND rules_version=1', [id]);
+    const full = { song_count: 5, terms: all.rows.map(r => [r.term, r.song_count] as [string, number]) };
+    expect(planQuery('palli zzzz', 1, scoped)).toEqual(planQuery('palli zzzz', 1, full));
+    expect(await loadQueryStats(client, 2, id, ['pali'])).toEqual({ song_count: 0, terms: [] });
+    expect(await loadQueryStats(client, 1, id, ['zzzz'])).toEqual({ song_count: 5, terms: [] });
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+  }
+});

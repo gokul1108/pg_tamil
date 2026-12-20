@@ -148,7 +148,11 @@ fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
             return None;
         }
     }
+    let version = tamil_core::RulesVersion::try_from(plan.rules_version).ok()?;
+    let mut whole_word = false;
     let mut compact = vec![None; count];
+    let mut latest: [Option<&Candidate>; 2] = [None; 2];
+    let mut adjacent = None;
     let mut any = vec![None; count];
     for &line in lines {
         let (code, units) = compact_ascii_indexed(&line.keys.normalized);
@@ -174,7 +178,23 @@ fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
                 any[i].get_or_insert(line);
             }
             if exact {
+                if plan.tamil_only && !whole_word {
+                    whole_word = plan.tokens.get(f.token_index).is_some_and(|token| {
+                        tamil_core::tokenize(&line.original_text, version)
+                            .iter()
+                            .any(|w| w.text == token.text)
+                    });
+                }
                 compact[i].get_or_insert(line);
+                // Sorted lines make the most recent occurrence sufficient,
+                // even when one fragment occurs again later in the song.
+                if plan.tamil_only && count == 2 && adjacent.is_none() {
+                    latest[i] = Some(line);
+                    if latest[1 - i].is_some_and(|other| line.line_no.abs_diff(other.line_no) == 1)
+                    {
+                        adjacent = Some(latest);
+                    }
+                }
             }
         }
         if all {
@@ -183,7 +203,11 @@ fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
     }
     // Skeleton collisions alone are insufficient evidence for a Tamil
     // phrase assembled from different lines.
-    if plan.tamil_only && compact.iter().all(Option::is_none) {
+    // Adjacent lyric fragments can be prefixes of compounds. Require a
+    // whole word only for distant evidence, where incidental hits are common.
+    if let Some(pair) = adjacent {
+        compact.copy_from_slice(&pair);
+    } else if plan.tamil_only && !whole_word {
         return None;
     }
     let (base, support) = if compact.iter().all(Option::is_some) {

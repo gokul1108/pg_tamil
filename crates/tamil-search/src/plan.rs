@@ -483,9 +483,10 @@ fn spelling_alternatives(t: &str, single_latin: bool) -> Vec<(u32, String)> {
     }
     // Alternate conventions for ஞ, ற்ற and the leading glide before எ/ஏ.
     // Include these before sorting so the C1 cap still applies.
-    if single_latin && t.len() >= 5 && t.is_ascii() {
+    if t.len() >= 5 && t.is_ascii() {
         for (old, new) in [("ny", "nj"), ("rr", "tr"), ("ye", "e")] {
-            if let Some(at) = t.find(old)
+            if (single_latin || old == "rr")
+                && let Some(at) = t.find(old)
                 && (old != "ye" || at == 0)
             {
                 alts.push((300, t.replacen(old, new, 1), at));

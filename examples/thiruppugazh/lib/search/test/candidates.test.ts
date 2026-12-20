@@ -131,3 +131,16 @@ test('boundary search retains direct and folded hits past 50 unrelated trigram p
     await db.pool.query('DELETE FROM song_lines WHERE id = ANY($1::bigint[])', [rows.map(r => r.line_id)]);
   }
 });
+
+test('opening prefix recovery stays capped and can be disabled for the G3 KNN gate', async () => {
+  const p = await plan('maaththi');
+  const queries = vi.spyOn(db.pool, 'query');
+  try {
+    const before = await fetchCandidates(db.pool, p, 1, edition, { openingPrefixes: false });
+    expect(queries.mock.calls.some(([sql]) => String(sql).includes('starts_with'))).toBe(false);
+    const hits = await fetch(p);
+    expect(queries.mock.calls.some(([sql]) => String(sql).includes('starts_with'))).toBe(true);
+    expect(hits).toEqual(before);
+    expect(hits.filter(c => c.branch === 'c')).toHaveLength(new Set(hits.filter(c => c.branch === 'c').map(c => c.line_id)).size);
+  } finally { queries.mockRestore(); }
+});

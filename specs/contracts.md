@@ -1,6 +1,6 @@
 # pg_tamil | Shared contracts, rules version 1
 
-**Status** Freeze candidate 6 (incorporates A1 rounds 1–6, CR-1 to CR-7) · **Local revision** CR-11 · **Owner** Orchestrator · **Changes** Only through a change request (`orchestration.md` §6)
+**Status** Freeze candidate 6 (incorporates A1 rounds 1–6, CR-1 to CR-7) · **Local revision** CR-13 · **Owner** Orchestrator · **Changes** Only through a change request (`orchestration.md` §6)
 
 This file is the single source of truth for every interface that more than one agent touches. A task's implementer may rely on anything written here. If code and this file disagree, the code is wrong. If this file is wrong, raise a change request; do not work around it.
 
@@ -405,7 +405,7 @@ pub struct Fragment { pub token_index: usize, pub compact: Option<String>, pub s
   - `am$` gives `um$`, or `um$` gives `am$`, at cost 200.
   - `ai$` gives `e$`, or else `e$` gives `ai$`, at cost 300.
   - Scan left to right for `o` and `oa`, at cost 400. At each position, if `oa` starts there it yields `o` and the scan skips 2; otherwise an `o` yields `oa` and the scan skips 1.
-  - With exactly one searchable Latin token of at least five ASCII letters, also consider the first `ny → nj`, first `rr → tr` and initial `ye → e`, independently at cost 300. These are query-only conventions.
+  - For each ASCII Latin token with at least five letters, also consider the first `rr → tr`. With exactly one Latin token, also consider its first `ny → nj` and initial `ye → e` under the same length restriction. Each alternative costs 300. These are query-only conventions.
   - Each alternative replaces exactly one occurrence. Sort the alternatives by `(cost, new_token, occurrence_index)`. Drop any equal to the original or already kept. Keep at most 3.
 - **Spelling enumeration**, best first. This matches `spelling_variants` in the oracle exactly.
   - Token i has choices `0..=k_i`. Choice 0 is the unchanged token, and choices `1..=k_i` are its alternatives in the order above. Tamil tokens have `k_i = 0`. If every `k_i` is 0, there are no spelling variants.
@@ -519,7 +519,7 @@ pub fn rank(plan: &QueryPlan, candidates: &[Candidate]) -> Ranking;   // all sta
 
 **`TermStats`.**
 
-- The WASM adapter may prepare an immutable snapshot with `prepareTermStats(stats)` (C12 result envelope). Reuse is by snapshot identity only. The service shares a pending read per edition and rules version for up to 60 seconds. A rebuild invalidates that edition. Mutable inputs to `planQuery` remain uncached.
+- The WASM adapter may prepare an immutable snapshot with `prepareTermStats(stats)` (C12 result envelope). Reuse is by snapshot identity only. The full snapshot loader shares a pending read per edition and rules version for up to 60 seconds. Live search instead plans once with empty statistics, starts candidate retrieval, and concurrently selects N and original terms for the literal fragment skeletons in a single indexed snapshot. Replan with these terms before ranking. This preserves maximum df across collisions. A rebuild invalidates that edition. Mutable inputs to `planQuery` remain uncached.
 - `new` normalizes each term (C2) and computes its skeleton as `roman_skeleton(roman_key(term))`. It returns `StatsInvalid` when any df is 0 or exceeds N.
 - `idf_bp(skel) = 10000 * (N - df) / N`, where df is the **largest** df among terms whose skeleton equals `skel`.
 - When no term matches, or N = 0, `idf_bp` is 10000.
@@ -553,15 +553,17 @@ Verified tiers always have `cov = 10000`, and every fragment counts as matched.
   - Among non-empty matches that do not overlap an interval already used, choose the minimum `(edit_distance, start, end)`.
   - Search the suffix from the cursor first, then the whole line. On success, move the cursor to the end of the match. On failure, leave the cursor where it is.
 - **Bounded recovery after ordinary matching.** In a two-token variant allow one unused adjacent swap in a Latin skeleton of length 4–32 only alongside exact evidence for the other token. If ordered coverage fails or neither match is exact, also check the first two source words independently before folding them together. For two Latin skeletons of lengths at least 4 and 3, require one exact word and one exact or repaired word. A repair on 4–24 ASCII letters allows one adjacent swap before or after folding or a dropped letter, including a consonant between identical collapsed vowels.
-  - A lone unmatched literal Latin token may use a raw swap only with a repaired prefix of at least 10 skeleton characters and at least three from each side of the first word break. Verify an incomplete final fold against an actual source prefix within the second word.
-  - For two tokens of at least three skeleton characters each with incomplete coverage, a joined skeleton of length at least eight and distance at most 3500 may use the ordinary substring matcher once on the combined key. Split the interval proportionally to the token skeleton lengths, rounding to nearest with at least three characters on each side. Each side must contain a trigram from its corresponding token and the interval must be longer than either token. Verified pairs count as full, ordered coverage. Highlight the verified interval.
+  - For an incomplete ordinary match with positive distance, check a literal raw Latin swap against the start of the source. Require at least seven folded characters, the complete first word (at least three characters) and at least two characters beyond it. For two tokens require the entire second skeleton of length ≥3. Check incomplete final folds only on long joined keys (≥10) against actual source prefixes. A mixed prefix requires an initial Tamil word of ≥4 query scalars with at most its final vowel sign or pulli omitted, followed by a Latin skeleton of length ≥4 matching the next Roman word prefix after dropping an optional trailing a.
+  - Score a verified recovery independently at `6899 - recovery_variant.cost / 3`. Retain complete ordered exact matches and keep the ordinary result on a tie. Apply the existing weight and ubiquity caps.
+  - For two tokens of at least three skeleton characters each with incomplete coverage, a joined skeleton of length at least eight and distance at most 3500 (2000 for Tamil-only input) may use the ordinary substring matcher once on the combined key. Split the interval proportionally to the token skeleton lengths, rounding to nearest with at least three characters on each side. Each side must contain a trigram from its corresponding token and the interval must be longer than either token. Verified pairs count as full, ordered coverage. Highlight the verified interval.
+  - For an incompletely ordered Latin variant with at least three tokens, at least 12 folded characters and distance ≤3500, also check the entire line word by word. Require equal word counts and compare each query token to the independently folded Roman source word at that position. Require two exact words of length ≥3. Total Levenshtein edits must be ≤3, with each edited pair retaining at least two characters and half the longer word (longer length minus edits). Use the full line interval and ordinary full coverage and order with the scored variant's cost, similarity and existing caps.
 - **Coverage.** `cov = Σ w(matched) * 10000 / Σ w(all)`. When `Σ w(all)` is 0, `cov` is 0.
 - **Order.** `ord = pairs_in_order * 10000 / (n - 1)`, where `pairs_in_order` counts consecutive match tokens that both matched with the first ending at or before the second starts. When `n = 1`, `ord = 10000`.
 - **Similarity.** `sim = 10000.saturating_sub(skeleton_distance_bp)`. Out-of-range input therefore cannot panic.
 - **Cost.** `cost = min(10000, V.cost * 10)`.
 - **Score.** `raw = (4500*cov + 2000*ord + 2500*sim + 1000*(10000 - cost)) / 10000`, then `score = raw * 6999 / 10000`. The intermediates are `u64`.
-- **Opening prefix.** For non-Tamil-only input of at least seven trimmed scalars and at most two match tokens, boost a first-line skeleton starting with the entire variant by `450 - min(V.cost, 300)/3`, capped at 6999. Require the unboosted acceptance threshold and either a literal or a single match token.
-- **Weak evidence.** Cap at threshold minus one for a multi-token match without an exact token above distance 5500. For Tamil-only queries with positive distance instead require a compact fragment of length ≥3 present in the line, an entire skeleton match, or an exact token and a token at the beginning of the skeleton. A non-compact-confirmed edited Tamil skeleton of length ≤4 in a multi-token match also triggers the cap above distance 3000. All existing ubiquitous and weight caps still apply.
+- **Opening prefix.** For non-Tamil-only input of at least seven trimmed scalars and at most two match tokens, boost a first-line skeleton starting with the entire variant by `450 - min(V.cost, 300)/3`, capped at 6999. Require the unboosted acceptance threshold and either a literal or a single match token. For keys of length ≤5 with no literal Roman prefix, limit the boost to 6899 without lowering the base score.
+- **Weak evidence.** Cap at threshold minus one for a multi-token match without an exact token above distance 5500. For Tamil-only queries with positive distance instead require a compact fragment of length ≥3 present in the line, an entire skeleton match, or an exact token and a token at the beginning of the skeleton. A non-compact-confirmed edited Tamil skeleton of length ≤4 in a multi-token match also triggers the cap above distance 3000. For multi-token Tamil with a non-exact token above distance 4500, require a query skeleton token at the start of the line. All existing ubiquitous and weight caps still apply.
 - At least one match token must match. Otherwise the candidate has no approximate entry.
 
 Approximate evidence is these, in declaration order:
@@ -633,10 +635,10 @@ The 499 is `499 * cov / 10000` with `cov = 10000`.
 - **Verifying a fragment.** A fragment is verified by a line when either:
   - its `compact` occurs letter-aligned in the line's `compact_ascii` (a *compact verification*); or
   - `plan.fuzzy_enabled`, its skeleton has at least 3 characters, and it occurs as an exact substring of the line's `roman_skeleton`.
-  - For Tamil-only queries a skeleton fallback must also start a source word and at least one fragment must verify by compact match across the song.
+  - For Tamil-only queries a skeleton fallback must also start a source word and at least one fragment must verify by compact match across the song. Require a whole C4 Tamil token among compact confirmations unless a two-fragment query has compact evidence on consecutive lines.
 - **Qualifying.** A song qualifies when every fragment is verified by at least one of its D lines **and** no single line verifies every fragment.
 - **Score.** 7000 when every fragment has a compact verification, otherwise 6000. Then apply the ubiquitous cap: cap when every fragment is ubiquitous or `Σ idf_bp` is 0.
-- **Supporting lines.** For each fragment, in order, take the verifying line with the lowest `line_no`. When the score is 7000, consider only compact-verifying lines. Remove duplicates, keeping order.
+- **Supporting lines.** For a two-fragment Tamil query prefer the earliest adjacent compact pair in fragment order, even if a fragment also occurs earlier. Otherwise, for each fragment in order, take the verifying line with the lowest `line_no`. When the score is 7000, consider only compact-verifying lines. Remove duplicates, keeping order.
 
 **Songs.**
 
@@ -805,7 +807,7 @@ On Neon, never create the application roles in the console, because console role
 
 ## C15. Candidate SQL
 
-The files are `sql/candidates/{a_literal,b_compact,c_skeleton,d_song,d_boundary,e_alias}.sql`. Each is one parameterized statement, with no `PREPARE`, session `SET` or temporary objects. Every branch takes `$2 = rules_version` and `$3 = edition_id`.
+The files are `sql/candidates/{a_literal,b_compact,c_skeleton,c_opening,d_song,d_boundary,e_alias}.sql`. Each is one parameterized statement, with no `PREPARE`, session `SET` or temporary objects. Every branch takes `$2 = rules_version` and `$3 = edition_id`.
 
 **Filters.** Every branch applies these filters **before any limit**:
 
@@ -837,6 +839,8 @@ The last six columns are `NULL` (typed `int`, `bigint` or `text`) where a branch
 | D boundary | One fragment with a key of length ≥8, or two Tamil fragments separated inside an unspaced Tamil-block string with compact length ≥8 | Wrapped first and last trigrams in `$1,$4` for compact or `$5,$6` for enabled skeleton. `$7` is the complete key. Unused slots are null | Consecutive eligible lyrics. Require compact crossing before the limit. For Latin use boundary-local trigrams, allowing the final two characters within the first four of the next line for boundary folds. Order by direct crossing, then local word similarity, then left ID | 50 pairs, 100 lines |
 | D | Otherwise `plan.fragments.len() >= 2`, and every fragment has at least one non-null pattern | `$1 text[]` with one entry per fragment: `wrap(compact)` or `NULL`. `$4 text[]`, same length: `wrap(skeleton)` when `fuzzy_enabled` and the skeleton has at least 3 characters, else `NULL` | See below | 50 songs, 100 lines |
 | E | always | `$1 text[]` of `wrap` over the compact patterns, or `'{}'` unless `tamil_only`. `$4 text[]` of `wrap` over the skeleton variants with at least 3 characters | See below | 100 |
+
+**Opening-prefix supplement (CR-12).** For a single Latin token of 7–24 characters folded to ≤6, or a Tamil token (≥4 scalars) followed by a Latin token (≥4 characters), also run `c_opening`. Pass the literal skeleton, version, edition, Roman prefix or null, Tamil prefix or null, and wrapped second-token stems. Select up to eight eligible opening lines by distance then line ID. Require an exact Roman prefix or a Tamil prefix plus second-token evidence. Keep existing KNN rows for duplicates. Reserve literal slots for additional openings after distance-zero rows, retaining the 50 per variant and 100 global limits. Sort again by distance then ID. G3 requires the target within distance 3500 both with and without this supplement.
 
 **Branch C** has been checked on PostgreSQL 14. The KNN GiST scan is kept while the filters apply before the limit, and the tie cutoff kept 149 tied rows.
 

@@ -2,13 +2,13 @@ import { readFile, realpath } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { LabelSchema, labelsPath, type Label } from '@pg-tamil/harness/src/labels.ts';
-import { parseManifest } from '@pg-tamil/importer/source';
+import { parseManifest, type EditionManifest } from '@pg-tamil/importer/source';
 import { parse } from 'csv-parse/sync';
 import { validateLabels } from './validate.ts';
 
 const header = ['query', 'intended_song_number', 'intended_line_no', 'category', 'annotator'];
 
-export async function fromCsv(path: string, editionDir: string): Promise<Label[]> {
+export async function fromCsv(path: string, source: string | EditionManifest): Promise<Label[]> {
   // CSVs are pre-split reader submissions. Never open the reserved label file as CSV.
   const heldOut = basename(labelsPath('test')).toLowerCase();
   const resolved = await realpath(path).catch(() => path);
@@ -21,7 +21,7 @@ export async function fromCsv(path: string, editionDir: string): Promise<Label[]
   if (!isDeepStrictEqual(names, header) && !isDeepStrictEqual(names, [...header, 'id'])) {
     throw new Error(`expected CSV header ${header} with optional trailing ,id`);
   }
-  const edition = await parseManifest(editionDir);
+  const edition = typeof source === 'string' ? await parseManifest(source) : source;
   const labels = rows.map((row, index) => {
     const [query, song_number, lines, category, annotator, explicitId] = row;
     const id = explicitId || `q${String(index + 1).padStart(4, '0')}`;

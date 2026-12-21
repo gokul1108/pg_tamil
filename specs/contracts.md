@@ -1,6 +1,6 @@
 # pg_tamil | Shared contracts, rules version 1
 
-**Status** Freeze candidate 6 (incorporates A1 rounds 1–6, CR-1 to CR-7) · **Local revision** CR-13 · **Owner** Orchestrator · **Changes** Only through a change request (`orchestration.md` §6)
+**Status** Freeze candidate 6 (incorporates A1 rounds 1–6, CR-1 to CR-7) · **Local revision** CR-14 · **Owner** Orchestrator · **Changes** Only through a change request (`orchestration.md` §6)
 
 This file is the single source of truth for every interface that more than one agent touches. A task's implementer may rely on anything written here. If code and this file disagree, the code is wrong. If this file is wrong, raise a change request; do not work around it.
 
@@ -557,12 +557,15 @@ Verified tiers always have `cov = 10000`, and every fragment counts as matched.
   - Score a verified recovery independently at `6899 - recovery_variant.cost / 3`. Retain complete ordered exact matches and keep the ordinary result on a tie. Apply the existing weight and ubiquity caps.
   - For two tokens of at least three skeleton characters each with incomplete coverage, a joined skeleton of length at least eight and distance at most 3500 (2000 for Tamil-only input) may use the ordinary substring matcher once on the combined key. Split the interval proportionally to the token skeleton lengths, rounding to nearest with at least three characters on each side. Each side must contain a trigram from its corresponding token and the interval must be longer than either token. Verified pairs count as full, ordered coverage. Highlight the verified interval.
   - For an incompletely ordered Latin variant with at least three tokens, at least 12 folded characters and distance ≤3500, also check the entire line word by word. Require equal word counts and compare each query token to the independently folded Roman source word at that position. Require two exact words of length ≥3. Total Levenshtein edits must be ≤3, with each edited pair retaining at least two characters and half the longer word (longer length minus edits). Use the full line interval and ordinary full coverage and order with the scored variant's cost, similarity and existing caps.
+  - **Word boundaries (CR-14).** In the two-word Latin repair, recognize initial `ny` against source `nj`. A source word of at most 24 ASCII characters may drop one letter before folding to a query skeleton of at least five characters. The other word must match independently. For a joined repaired prefix of length ≥9 with a shared boundary consonant, one additional character beyond the first word is sufficient only if the second source skeleton starts with the last two characters. Score this weaker recovery at 6399.
+  - In a mixed prefix, a final e can complete to ee only against the second source word ending in ee with the matching fold. A three-character second skeleton requires at least six Tamil scalars in the first query word and six raw Latin characters in the second. For two literal Tamil words at distance ≤3500, one consonant may change in the first word when both source words have length ≥4 C3 units, all signs are unchanged and the second word matches exactly.
+  - For the full Latin line, interpret initial ny against source nj. A final nj may share its folded s with the following word when both next words start with folded s and the source explicitly starts with s. Count only anchors with at least three matched query characters. Preserve original segmentation before trying to rejoin two Roman pieces separated by a Tamil-block C4 Other scalar inside a source word. If a nonliteral KNN variant fails, a separately verified literal line can score 6000 independent of the KNN score. Keep the higher score and apply the usual caps.
 - **Coverage.** `cov = Σ w(matched) * 10000 / Σ w(all)`. When `Σ w(all)` is 0, `cov` is 0.
 - **Order.** `ord = pairs_in_order * 10000 / (n - 1)`, where `pairs_in_order` counts consecutive match tokens that both matched with the first ending at or before the second starts. When `n = 1`, `ord = 10000`.
 - **Similarity.** `sim = 10000.saturating_sub(skeleton_distance_bp)`. Out-of-range input therefore cannot panic.
 - **Cost.** `cost = min(10000, V.cost * 10)`.
 - **Score.** `raw = (4500*cov + 2000*ord + 2500*sim + 1000*(10000 - cost)) / 10000`, then `score = raw * 6999 / 10000`. The intermediates are `u64`.
-- **Opening prefix.** For non-Tamil-only input of at least seven trimmed scalars and at most two match tokens, boost a first-line skeleton starting with the entire variant by `450 - min(V.cost, 300)/3`, capped at 6999. Require the unboosted acceptance threshold and either a literal or a single match token. For keys of length ≤5 with no literal Roman prefix, limit the boost to 6899 without lowering the base score.
+- **Opening prefix.** For non-Tamil-only input of at least seven trimmed scalars and at most two match tokens, boost a first-line skeleton starting with the entire variant by `450 - min(V.cost, 300)/3`, capped at 6999. Require the unboosted acceptance threshold and either a literal or a single match token. For keys of length ≤5 with no literal Roman prefix, limit the boost to 6899 without lowering the base score. A literal single-token opening prefix of folded length ≥6 ending in r may match tr at that position when the first Tamil word contains ற்ற. Use a 6799 ceiling for this incomplete rr spelling, still requiring ordinary acceptance.
 - **Weak evidence.** Cap at threshold minus one for a multi-token match without an exact token above distance 5500. For Tamil-only queries with positive distance instead require a compact fragment of length ≥3 present in the line, an entire skeleton match, or an exact token and a token at the beginning of the skeleton. A non-compact-confirmed edited Tamil skeleton of length ≤4 in a multi-token match also triggers the cap above distance 3000. For multi-token Tamil with a non-exact token above distance 4500, require a query skeleton token at the start of the line. All existing ubiquitous and weight caps still apply.
 - At least one match token must match. Otherwise the candidate has no approximate entry.
 
@@ -840,7 +843,9 @@ The last six columns are `NULL` (typed `int`, `bigint` or `text`) where a branch
 | D | Otherwise `plan.fragments.len() >= 2`, and every fragment has at least one non-null pattern | `$1 text[]` with one entry per fragment: `wrap(compact)` or `NULL`. `$4 text[]`, same length: `wrap(skeleton)` when `fuzzy_enabled` and the skeleton has at least 3 characters, else `NULL` | See below | 50 songs, 100 lines |
 | E | always | `$1 text[]` of `wrap` over the compact patterns, or `'{}'` unless `tamil_only`. `$4 text[]` of `wrap` over the skeleton variants with at least 3 characters | See below | 100 |
 
-**Opening-prefix supplement (CR-12).** For a single Latin token of 7–24 characters folded to ≤6, or a Tamil token (≥4 scalars) followed by a Latin token (≥4 characters), also run `c_opening`. Pass the literal skeleton, version, edition, Roman prefix or null, Tamil prefix or null, and wrapped second-token stems. Select up to eight eligible opening lines by distance then line ID. Require an exact Roman prefix or a Tamil prefix plus second-token evidence. Keep existing KNN rows for duplicates. Reserve literal slots for additional openings after distance-zero rows, retaining the 50 per variant and 100 global limits. Sort again by distance then ID. G3 requires the target within distance 3500 both with and without this supplement.
+**Opening-prefix supplement (CR-12).** For a single Latin token of 7–24 characters folded to ≤6, or a Tamil token (≥4 scalars) followed by a Latin token (≥4 characters), also run `c_opening`. Pass the literal skeleton, version, edition, Roman prefix or null, Tamil prefix or null, and wrapped second-token stems. Include the possible final ee fold (i) for a stem ending in e. Select up to eight eligible opening lines by distance then line ID. Require an exact Roman prefix or a Tamil prefix plus second-token evidence. Keep existing KNN rows for duplicates. Reserve literal slots for additional openings after distance-zero rows, retaining the 50 per variant and 100 global limits. Sort again by distance then ID. G3 requires the target within distance 3500 both with and without this supplement.
+
+**Branch C batching (CR-14).** For at least four skeleton variants, dispatch two contiguous batches concurrently, with the first receiving the extra variant for odd counts. Each query retains up to 100 distinct lines. Restore original variant indices and retain the lowest (distance, variant index) per line. Take the first 100 ordered by (distance, line ID) before applying the opening supplement. A discarded line already trails 100 distinct lines in its own batch. As with separate branches, concurrent edits can be visible to one statement before the other.
 
 **Branch C** has been checked on PostgreSQL 14. The KNN GiST scan is kept while the filters apply before the limit, and the tie cutoff kept 149 tied rows.
 
@@ -858,12 +863,16 @@ per_variant AS (
     FETCH FIRST 60 ROWS WITH TIES) c),
 best AS (SELECT DISTINCT ON (line_id) line_id, variant_index, distance_bp
          FROM per_variant WHERE rn <= 50
-         ORDER BY line_id, distance_bp, variant_index)          -- variants are cost-ordered, so index breaks cost ties
-SELECT <projection with 'c', b.distance_bp, b.variant_index, NULLs>
-FROM best b JOIN line_search k ON k.line_id = b.line_id AND k.rules_version = $2
+         ORDER BY line_id, distance_bp, variant_index),          -- variants are cost-ordered, so index breaks cost ties
+winners AS (SELECT * FROM best ORDER BY distance_bp, line_id LIMIT 100)
+SELECT l.id AS line_id, s.id AS song_id, s.song_number, l.line_no, k.source_revision, l.original_text,
+       k.normalized, k.compact_ascii, k.roman_key, k.roman_skeleton,
+       'c' AS branch, b.distance_bp AS skeleton_distance_bp, b.variant_index AS variant_index,
+       NULL::bigint AS alias_id, NULL::int AS alias_span_start_byte, NULL::int AS alias_span_end_byte,
+       NULL::text AS alias_matched_by
+FROM winners b JOIN line_search k ON k.line_id = b.line_id AND k.rules_version = $2
 JOIN song_lines l ON l.id = b.line_id JOIN songs s ON s.id = l.song_id
-ORDER BY b.distance_bp, l.id
-LIMIT 100;
+ORDER BY b.distance_bp, l.id;
 ```
 
 **Branch D** returns the supporting lines of up to 50 songs. A song is included when every fragment matches at least one of its lyric lines. The cross-line rules themselves are applied in C10.
@@ -871,19 +880,34 @@ LIMIT 100;
 ```sql
 WITH f AS (SELECT (ord - 1)::int AS fragment_index, cp, sp
            FROM unnest($1::text[], $4::text[]) WITH ORDINALITY AS u(cp, sp, ord)),
+-- Separate predicates allow parameterized trigram scans for both keys.
+matches AS (
+  SELECT k.line_id, k.source_revision, f.fragment_index
+  FROM f JOIN line_search k ON k.rules_version = $2 AND k.compact_ascii LIKE f.cp
+  WHERE f.cp IS NOT NULL
+  UNION ALL
+  SELECT k.line_id, k.source_revision, f.fragment_index
+  FROM f JOIN line_search k ON k.rules_version = $2 AND k.roman_skeleton LIKE f.sp
+  WHERE f.sp IS NOT NULL),
 hits AS (
-  SELECT DISTINCT s.id AS song_id, l.id AS line_id, f.fragment_index
-  FROM f
-  JOIN line_search k ON k.rules_version = $2
-       AND ((f.cp IS NOT NULL AND k.compact_ascii LIKE f.cp) OR (f.sp IS NOT NULL AND k.roman_skeleton LIKE f.sp))
-  JOIN song_lines l ON l.id = k.line_id JOIN songs s ON s.id = l.song_id
-  WHERE s.edition_id = $3 AND l.line_kind = 'lyric' AND k.source_revision = s.revision),
+  SELECT DISTINCT s.id AS song_id, l.id AS line_id, k.fragment_index
+  FROM matches k
+  -- Keep each match a point lookup instead of scanning the lyric table.
+  CROSS JOIN LATERAL (
+    SELECT id, song_id FROM song_lines
+    WHERE id = k.line_id AND line_kind = 'lyric' OFFSET 0
+  ) l JOIN songs s ON s.id = l.song_id
+  WHERE s.edition_id = $3 AND k.source_revision = s.revision),
 songs_ok AS (
   SELECT song_id FROM hits GROUP BY song_id
   HAVING count(DISTINCT fragment_index) = cardinality($1::text[])
   ORDER BY song_id LIMIT 50),
 lines AS (SELECT DISTINCT h.line_id FROM hits h JOIN songs_ok USING (song_id))
-SELECT <projection with 'd' and NULLs>
+SELECT l.id AS line_id, s.id AS song_id, s.song_number, l.line_no, k.source_revision, l.original_text,
+       k.normalized, k.compact_ascii, k.roman_key, k.roman_skeleton,
+       'd' AS branch, NULL::int AS skeleton_distance_bp, NULL::int AS variant_index,
+       NULL::bigint AS alias_id, NULL::int AS alias_span_start_byte, NULL::int AS alias_span_end_byte,
+       NULL::text AS alias_matched_by
 FROM lines x JOIN line_search k ON k.line_id = x.line_id AND k.rules_version = $2
 JOIN song_lines l ON l.id = x.line_id JOIN songs s ON s.id = l.song_id
 ORDER BY s.id, l.line_no

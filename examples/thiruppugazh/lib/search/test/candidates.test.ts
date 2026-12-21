@@ -144,3 +144,38 @@ test('opening prefix recovery stays capped and can be disabled for the G3 KNN ga
     expect(hits.filter(c => c.branch === 'c')).toHaveLength(new Set(hits.filter(c => c.branch === 'c').map(c => c.line_id)).size);
   } finally { queries.mockRestore(); }
 });
+
+test('parallel KNN returns single-statement order, distances and original variant indexes', async () => {
+  const p = await plan('muthai tharu pathi');
+  const keys = ['zzzzzz', 'abcabc', 'taru', 'mutaitarupati', 'taru', 'pati', 'tirunakai'];
+  const variants = keys.map(text => ({ ...p.skeleton_variants[0]!, text }));
+  const statement = readFileSync(new URL('../../../../../sql/candidates/c_skeleton.sql', import.meta.url), 'utf8');
+  for (const n of [4, 5, 7]) {
+    const { rows } = await db.pool.query(statement, [keys.slice(0, n), 1, edition]);
+    const hits = (await fetch({ ...p, skeleton_variants: variants.slice(0, n) })).filter(c => c.branch === 'c');
+    expect(hits.map(h => [h.line_id, h.variant_index, h.skeleton_distance_bp])).toEqual(
+      rows.map(r => [Number(r.line_id), r.variant_index, r.skeleton_distance_bp]));
+  }
+});
+
+test('repeating one fragment on two lines neither supplies nor excludes another fragment', async () => {
+  const { rows } = await db.pool.query<{ line_id: string }>(
+    `WITH added AS (
+       INSERT INTO song_lines (song_id, line_no, original_text)
+       SELECT s.id, t.i + 300, t.word FROM songs s
+       CROSS JOIN unnest($2::text[]) WITH ORDINALITY t(word,i)
+       WHERE s.edition_id=$1 AND s.song_number='6'
+       RETURNING id, original_text
+     ) INSERT INTO line_search
+         (line_id,rules_version,source_revision,normalized,compact_ascii,roman_key,roman_skeleton)
+       SELECT id,1,1,original_text,'',original_text,original_text FROM added RETURNING line_id`,
+    [edition, ['malarkal', 'malarkal', 'nilavu']]);
+  try {
+    const lines = async (q: string) => (await fetch(await plan(q)))
+      .filter(c => c.branch === 'd' && c.line_no > 300).map(c => c.line_no);
+    expect(await lines('malarkal nilavu')).toEqual([301, 302, 303]);
+    expect(await lines('malarkal zzzzz')).toEqual([]);
+  } finally {
+    await db.pool.query('DELETE FROM song_lines WHERE id = ANY($1::bigint[])', [rows.map(r => r.line_id)]);
+  }
+});

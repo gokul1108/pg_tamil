@@ -411,3 +411,83 @@ fn deletion_in_a_short_interior_word_has_full_line_support() {
             .all(|hit| !hit.evidence.contains(&OrderedTerms))
     );
 }
+
+#[test]
+fn transliteration_repair_needs_independent_neighbouring_evidence() {
+    for (query, text) in [
+        ("nylamu malar", "njaalamu malar"),
+        ("seithu malar", "seviththu malar"),
+        ("nyaa malar kumaran", "njaana malar kumaran"),
+    ] {
+        let result = approximate_case(query, text, 3000);
+        assert!(result.results[0].evidence.contains(&OrderedTerms));
+        assert_eq!(result.results[0].spans, [ByteSpan::from(0..text.len())]);
+    }
+    assert!(
+        approximate_case("nylamu malar", "njaalamu nilavu", 4000)
+            .results
+            .is_empty()
+    );
+}
+
+#[test]
+fn mixed_vowel_completion_checks_the_actual_next_word() {
+    let query = "பொற்ப vaichche";
+    assert!(
+        !approximate_case(query, "பொற்பூ வைச்சீ", 5700)
+            .results
+            .is_empty()
+    );
+    assert!(
+        approximate_case(query, "பொற்பூ மலர்", 5700)
+            .results
+            .is_empty()
+    );
+    assert!(
+        !approximate_case("பூசலிட duchch", "பூசலிட் டுச்ச", 5000)
+            .results
+            .is_empty()
+    );
+    // Short Tamil evidence can still score normally, but may not
+    // trigger the special three-character mixed prefix recovery.
+    let short = approximate_case("பத்த duchch", "பத்தே டுச்ச", 5700);
+    assert!(short.results.iter().all(|hit| hit.score < 6899));
+}
+
+#[test]
+fn tamil_pair_recovery_preserves_signs_and_second_word() {
+    let text = "போகஇந்த் ராதிசிலை";
+    let result = approximate_case("மோகஇந்த் ராதிசிலை", text, 2500);
+    assert_eq!(result.results[0].spans, [ByteSpan::from(0..text.len())]);
+    assert!(
+        approximate_case("மோகஇந்த் மலர்வனம்", text, 2500)
+            .results
+            .is_empty()
+    );
+}
+
+#[test]
+fn shared_consonant_recovery_requires_two_letters_of_the_second_word() {
+    let repaired = approximate_case("vavyittuppo", "vaayvittup poso", 6400);
+    assert_eq!(repaired.results[0].score, 6399);
+    let wrong = approximate_case("vavyittuppo", "vaayvittup osai", 6400);
+    assert!(wrong.results.iter().all(|l| l.score < 6399));
+}
+
+#[test]
+fn malformed_tamil_gap_keeps_both_original_and_rejoined_readings() {
+    let text = "மலர் குமரன் று\u{ba1}ங்கமி";
+    for query in ["malar kumaran ru nmi", "malar kumaran rungmi"] {
+        let response = approximate_case(query, text, 2500);
+        assert!(response.results[0].evidence.contains(&OrderedTerms));
+    }
+}
+
+#[test]
+fn incomplete_retroflex_prefix_preserves_exact_opening_precedence() {
+    let partial = approximate_case("chinthur", "சிந்துற்றெழு", 2857);
+    let exact = approximate_case("chinthur", "சிந்துர", 1429);
+    let unrelated = approximate_case("chinthur", "சிந்துவி", 2857);
+    assert!(exact.results[0].score > partial.results[0].score);
+    assert!(partial.results[0].score > unrelated.results[0].score);
+}

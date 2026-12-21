@@ -1,12 +1,23 @@
 WITH f AS (SELECT (ord - 1)::int AS fragment_index, cp, sp
            FROM unnest($1::text[], $4::text[]) WITH ORDINALITY AS u(cp, sp, ord)),
+-- Separate predicates allow parameterized trigram scans for both keys.
+matches AS (
+  SELECT k.line_id, k.source_revision, f.fragment_index
+  FROM f JOIN line_search k ON k.rules_version = $2 AND k.compact_ascii LIKE f.cp
+  WHERE f.cp IS NOT NULL
+  UNION ALL
+  SELECT k.line_id, k.source_revision, f.fragment_index
+  FROM f JOIN line_search k ON k.rules_version = $2 AND k.roman_skeleton LIKE f.sp
+  WHERE f.sp IS NOT NULL),
 hits AS (
-  SELECT DISTINCT s.id AS song_id, l.id AS line_id, f.fragment_index
-  FROM f
-  JOIN line_search k ON k.rules_version = $2
-       AND ((f.cp IS NOT NULL AND k.compact_ascii LIKE f.cp) OR (f.sp IS NOT NULL AND k.roman_skeleton LIKE f.sp))
-  JOIN song_lines l ON l.id = k.line_id JOIN songs s ON s.id = l.song_id
-  WHERE s.edition_id = $3 AND l.line_kind = 'lyric' AND k.source_revision = s.revision),
+  SELECT DISTINCT s.id AS song_id, l.id AS line_id, k.fragment_index
+  FROM matches k
+  -- Keep each match a point lookup instead of scanning the lyric table.
+  CROSS JOIN LATERAL (
+    SELECT id, song_id FROM song_lines
+    WHERE id = k.line_id AND line_kind = 'lyric' OFFSET 0
+  ) l JOIN songs s ON s.id = l.song_id
+  WHERE s.edition_id = $3 AND k.source_revision = s.revision),
 songs_ok AS (
   SELECT song_id FROM hits GROUP BY song_id
   HAVING count(DISTINCT fragment_index) = cardinality($1::text[])

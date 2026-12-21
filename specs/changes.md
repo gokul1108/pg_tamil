@@ -280,3 +280,10 @@ and the two-model review directive. Human sign-off and evidence requirements rem
 - **Applied locally** on 20 December 2026. In a separate interior-line sample 45 damaged queries reached the correct Branch C line but missed acceptance. Folding adjacent words together can hide evidence at the boundary.
 - **Contract diff.** C10 permits a bounded comparison of all Roman words in order with at least two independently exact words. This uses the same candidate, variant, distance and confidence caps. No changes to retrieval limits, stored keys or public types.
 - **Affected tasks.** T4.3 and T4.4a–b. Check the bounded distance against an independent reference, run negative and coverage tests, verify WASM parity and repeat the benchmark on a second set of interior lines. These are local experiments with generated queries.
+
+## CR-14 · Word verification and candidate query latency
+
+- **Applied locally** on 21 December 2026. The 14 prior misses involved 13 retrieved target lines and one missing mixed prefix. The local 16-client warm p95 had increased after CR-12.
+- **Contract diff.** C10 adds source-confirmed spelling repairs and independent literal evidence. C15 allows two parallel KNN batches with a single global merge, selects winners before payload lookup, and uses separate compact and skeleton scans for D. No schema, public API, persisted key or confidence threshold change.
+- **Affected tasks.** T4.2a–b, T4.3, T4.4a–b and G3 retrieval. Recheck ordered candidates, repeated-fragment eligibility, native/WASM parity, local stress tests and negative controls.
+- **Review.** GPT-6.3 Astra high recommended retaining exact openings and bounded word-level confirmation. Review identified the need to count distinct fragment indices, preserve the original Roman segmentation and measure shared anchors by matched query length. These checks are covered by regression tests. This change does not decide a formal gate.

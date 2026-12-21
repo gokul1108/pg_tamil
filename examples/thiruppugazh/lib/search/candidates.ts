@@ -31,6 +31,28 @@ function wrap(text: string): string {
   return '%' + text.replace(/[\\%_]/g, '\\$&') + '%';
 }
 
+function byDistance(a: CandidateRow, b: CandidateRow): number {
+  return a.skeleton_distance_bp! - b.skeleton_distance_bp! || safeId(a.line_id) - safeId(b.line_id);
+}
+
+// Each half returns its best 100 distinct lines. Any discarded line already
+// trails 100 different lines in that half and cannot enter the global 100.
+async function nearest(pool: Pick<Pool, 'query'>, keys: string[], version: number, id: number) {
+  const query = (batch: string[]) => pool.query<CandidateRow>(sql.c_skeleton, [batch, version, id]);
+  if (keys.length < 4) return (await query(keys)).rows;
+  const mid = Math.ceil(keys.length / 2);
+  const [left, right] = await Promise.all([query(keys.slice(0, mid)), query(keys.slice(mid))]);
+  const best = new Map(left.rows.map(row => [row.line_id, row]));
+  for (const row of right.rows) {
+    const existing = best.get(row.line_id);
+    // The earlier variant wins equal distances.
+    if (!existing || byDistance(row, existing) < 0) {
+      best.set(row.line_id, { ...row, variant_index: row.variant_index! + mid });
+    }
+  }
+  return [...best.values()].sort(byDistance).slice(0, 100);
+}
+
 /** C15. Each statement can use a different backend connection. Promise.all retains A–E order regardless of finish time. */
 export async function fetchCandidates(
   pool: Pick<Pool, 'query'>, plan: QueryPlanInput, version: number, editionId: number,
@@ -55,27 +77,32 @@ export async function fetchCandidates(
       first.text.length <= 24 && skeletons[0]!.length <= 6 ? first.text.toLowerCase() : null;
     const tamil = first?.script === 'tamil' && first.text.length >= 4 &&
       second?.script === 'latin' && second.text.length >= 4 && plan.tokens.length === 2 ? first.text : null;
+    const id = safeId(editionId);
+    const knn = nearest(pool, skeletons, version, id);
     if (openingPrefixes && (roman || tamil)) {
-      const id = safeId(editionId);
-      const stems = plan.skeleton_variants.map(v => v.tokens[1]?.skeleton.replace(/a$/, ''))
-        .filter((s): s is string => !!s && s.length >= 3).map(wrap);
+      const stems = plan.skeleton_variants.flatMap(v => {
+        const key = v.tokens[1]?.skeleton;
+        if (!key) return [];
+        const stem = key.replace(/a$/, '');
+        // A final typed e can be the first half of ee, which folds to i.
+        return key.endsWith('e') ? [stem, key.slice(0, -1) + 'i'] : [stem];
+      }).filter(s => s.length >= 3).map(wrap);
       branches.push(Promise.all([
-        pool.query<CandidateRow>(sql.c_skeleton, [skeletons, version, id]),
+        knn,
         pool.query<CandidateRow>(sql.c_opening, [skeletons[0], version, id, roman, tamil, stems]),
-      ]).then(([knn, openings]) => {
+      ]).then(([nearestRows, openings]) => {
         // Retain KNN's best variant for duplicates. Reserve at most eight
         // literal slots without displacing any exact distance-zero match.
-        const existing = new Set(knn.rows.map(row => row.line_id));
+        const existing = new Set(nearestRows.map(row => row.line_id));
         const extra = openings.rows.filter(row => !existing.has(row.line_id));
-        const rows = [...knn.rows, ...extra];
+        const rows = [...nearestRows, ...extra];
         const priority = (row: CandidateRow) => row.skeleton_distance_bp === 0 ? 0 : extra.includes(row) ? 1 : 2;
         rows.sort((a, b) => priority(a) - priority(b));
         let literal = 0;
         return rows.filter(row => row.variant_index !== 0 || ++literal <= 50).slice(0, 100)
-          .sort((a, b) => a.skeleton_distance_bp! - b.skeleton_distance_bp! ||
-            safeId(a.line_id) - safeId(b.line_id)).map(candidate);
+          .sort(byDistance).map(candidate);
       }));
-    } else run(sql.c_skeleton, skeletons);
+    } else branches.push(knn.then(rows => rows.map(candidate)));
   }
   // An unassigned Tamil scalar in an imported word can split it into
   // two searchable fragments without a real word boundary.

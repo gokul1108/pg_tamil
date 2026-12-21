@@ -86,7 +86,7 @@ fn repaired_swap(raw: &str, mut matches: impl FnMut(&str) -> bool) -> bool {
 
 /// Check the repaired Latin prefix against the original first word and
 /// its continuation. This can recover a split digraph or a vowel pair.
-fn repaired_prefix(variant: &Variant, candidate: &Candidate) -> Option<Range<usize>> {
+fn repaired_prefix(variant: &Variant, candidate: &Candidate) -> Option<(Range<usize>, u16)> {
     let (token, tail) = match variant.tokens.as_slice() {
         [first] => (first, ""),
         [first, second] if second.compact.is_none() && second.skeleton.len() >= 3 => {
@@ -105,6 +105,7 @@ fn repaired_prefix(variant: &Variant, candidate: &Candidate) -> Option<Range<usi
     }
     let source = &candidate.keys.roman_skeleton;
     let mut end = None;
+    let mut score = 6899;
     if source.starts_with(&variant.text) {
         return None;
     }
@@ -121,6 +122,17 @@ fn repaired_prefix(variant: &Variant, candidate: &Candidate) -> Option<Range<usi
             {
                 end = Some(key.len() + tail.len());
             }
+        } else if key.len() >= 9
+            && key.len() == first.len() + 1
+            && source.starts_with(key)
+            && key.starts_with(&first)
+            && crate::roman_skeleton(right).starts_with(&key[key.len() - 2..])
+        {
+            // C7 can merge the first word's last consonant with the
+            // second word's first. Only one new character corroborates
+            // the repair, so keep this below strong ordinary matches.
+            score = 6399;
+            end = Some(key.len());
         } else if key.len() >= 7 && key.len() >= first.len() + 2 && key.starts_with(&first) {
             if source.starts_with(key) {
                 end = Some(key.len());
@@ -134,7 +146,7 @@ fn repaired_prefix(variant: &Variant, candidate: &Candidate) -> Option<Range<usi
         }
         end.is_some()
     });
-    end.map(|len| 0..len)
+    end.map(|len| (0..len, score))
 }
 
 /// A reader may stop before the final vowel sign in the Tamil word and
@@ -146,7 +158,8 @@ fn mixed_prefix(variant: &Variant, candidate: &Candidate) -> Option<Range<usize>
     if a.compact.is_none()
         || b.compact.is_some()
         || a.text.chars().count() < 4
-        || b.skeleton.len() < 4
+        || (b.skeleton.len() < 4
+            && !(b.skeleton.len() == 3 && a.text.chars().count() >= 6 && b.text.len() >= 6))
     {
         return None;
     }
@@ -162,7 +175,10 @@ fn mixed_prefix(variant: &Variant, candidate: &Candidate) -> Option<Range<usize>
     let mut words = candidate.keys.roman_key.split_whitespace();
     let (left, right) = (words.next()?, words.next()?);
     let stem = b.skeleton.strip_suffix('a').unwrap_or(&b.skeleton);
-    if stem.len() < 3 || !crate::roman_skeleton(right).starts_with(stem) {
+    let doubled = b.text.ends_with('e')
+        && right.ends_with("ee")
+        && crate::roman_skeleton(&format!("{}e", b.text)) == crate::roman_skeleton(right);
+    if stem.len() < 3 || !(crate::roman_skeleton(right).starts_with(stem) || doubled) {
         return None;
     }
     Some(0..crate::roman_skeleton(&format!("{left} {right}")).len())
@@ -182,10 +198,19 @@ fn word_pair(variant: &Variant, roman: &str) -> Option<Range<usize>> {
     let (left, right) = (words.next()?, words.next()?);
     let sa = crate::roman_skeleton(left);
     let sb = crate::roman_skeleton(right);
-    let repair = |raw: &str, sk: &str, expected: &str| {
+    let repair = |raw: &str, sk: &str, expected: &str, source: &str| {
         if !raw.is_ascii() || !sk.is_ascii() || !(4..=24).contains(&raw.len()) {
             return false;
         }
+        // Some readers use ny for word-initial ஞ. Only consider that
+        // convention if the actual source has nj at the same position.
+        let alt;
+        let sk = if raw.starts_with("ny") && source.starts_with("nj") {
+            alt = crate::roman_skeleton(&raw.replacen("ny", "nj", 1));
+            alt.as_str()
+        } else {
+            sk
+        };
         // A single dropped letter with a matching neighbouring word.
         if expected.is_ascii() && sk.len() >= 4 && sk.len() + 1 == expected.len() {
             let skip = sk
@@ -221,10 +246,23 @@ fn word_pair(variant: &Variant, roman: &str) -> Option<Range<usize>> {
         {
             return true;
         }
+        // Deleting a consonant can form a new vowel digraph (e.g. ei).
+        // Re-fold after the deletion instead of editing a folded key.
+        if sk.len() >= 5
+            && source.is_ascii()
+            && source.len() <= 24
+            && (0..source.len()).any(|i| {
+                let mut missing = source.to_owned();
+                missing.remove(i);
+                crate::roman_skeleton(&missing) == sk
+            })
+        {
+            return true;
+        }
         repaired_swap(raw, |s| s == expected)
     };
-    if (b.skeleton == sb && (a.skeleton == sa || repair(&a.text, &a.skeleton, &sa)))
-        || (a.skeleton == sa && repair(&b.text, &b.skeleton, &sb))
+    if (b.skeleton == sb && (a.skeleton == sa || repair(&a.text, &a.skeleton, &sa, left)))
+        || (a.skeleton == sa && repair(&b.text, &b.skeleton, &sb, right))
     {
         return Some(0..crate::roman_skeleton(&format!("{left} {right}")).len());
     }
@@ -259,7 +297,7 @@ fn verifies_latin_line(variant: &Variant, roman: &str) -> bool {
     let mut words = roman.split_whitespace();
     let mut anchors = 0;
     let mut budget = 3;
-    for token in &variant.tokens {
+    for (i, token) in variant.tokens.iter().enumerate() {
         let Some(word) = words.next() else {
             return false;
         };
@@ -267,9 +305,24 @@ fn verifies_latin_line(variant: &Variant, roman: &str) -> bool {
             return false;
         }
         let source = crate::roman_skeleton(word);
-        let query = &token.skeleton;
-        if query == &source {
-            anchors += usize::from(source.len() >= 3);
+        let alternative;
+        let query = if word.starts_with("nj") && token.text.starts_with("ny") {
+            alternative = crate::roman_skeleton(&token.text.replacen("ny", "nj", 1));
+            &alternative
+        } else {
+            &token.skeleton
+        };
+        // A final nj followed by s folds to a shared s. Require both
+        // the source and the next query word to confirm the boundary.
+        let shared = word.ends_with("nj")
+            && source.strip_suffix('s') == Some(query)
+            && words.clone().next().is_some_and(|w| w.starts_with('s'))
+            && variant
+                .tokens
+                .get(i + 1)
+                .is_some_and(|t| t.skeleton.starts_with('s'));
+        if query == &source || shared {
+            anchors += usize::from(query.len() >= 3);
             continue;
         }
         let longer = source.len().max(query.len());
@@ -281,6 +334,59 @@ fn verifies_latin_line(variant: &Variant, roman: &str) -> bool {
         budget -= edits;
     }
     words.next().is_none() && anchors >= 2
+}
+
+// Unassigned Tamil block scalars occasionally split one source word in
+// the Roman key. Rejoin only that internal gap, never real word boundaries.
+fn joined_source_words(candidate: &Candidate) -> Option<String> {
+    let src = &candidate.keys.normalized;
+    let roman = &candidate.keys.roman_key;
+    if src.split_whitespace().count() + 1 == roman.split_whitespace().count()
+        && let Some((i, word)) = src.split_whitespace().enumerate().find(|(_, w)| {
+            let (units, _) = letters(w);
+            units.windows(3).any(|u| {
+                u[0].script == crate::Script::Tamil
+                    && u[2].script == crate::Script::Tamil
+                    && u[1].script == crate::Script::Other
+                    && w[u[1].range.clone()].starts_with(|c| ('\u{b80}'..='\u{bff}').contains(&c))
+            })
+        })
+    {
+        let mut parts: Vec<_> = roman.split_whitespace().collect();
+        if i + 1 < parts.len() && crate::roman_key(word) == parts[i..=i + 1].join(" ") {
+            let joined = parts[i..=i + 1].concat();
+            parts.splice(i..=i + 1, [joined.as_str()]);
+            return Some(parts.join(" "));
+        }
+    }
+    None
+}
+
+// A single consonant change can obscure a word boundary in the folded
+// key. Compare the original Tamil words and keep every vowel sign intact.
+fn tamil_pair(variant: &Variant, candidate: &Candidate) -> Option<Range<usize>> {
+    let [a, b] = variant.tokens.as_slice() else {
+        return None;
+    };
+    if variant.cost != 0 || a.compact.is_none() || b.compact.is_none() {
+        return None;
+    }
+    let mut words = candidate.keys.normalized.split_whitespace();
+    let (first, second) = (words.next()?, words.next()?);
+    if b.text != second
+        || letters(second).0.len() < 4
+        || letters(first).0.len() < 4
+        || first.chars().count() != a.text.chars().count()
+    {
+        return None;
+    }
+    let mut diff = first.chars().zip(a.text.chars()).filter(|(a, b)| a != b);
+    let (left, right) = diff.next()?;
+    let consonants = "கஙசஞடணதநபமயரலவழளறனஜஷஸஹ";
+    if !consonants.contains(left) || !consonants.contains(right) || diff.next().is_some() {
+        return None;
+    }
+    Some(0..crate::roman_skeleton(&crate::roman_key(&format!("{first} {second}"))).len())
 }
 
 /// Expand skeleton hits to the original C4 tokens. C7 may assign one
@@ -408,13 +514,15 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
     // A verified prefix has its own evidence and cost. The KNN variant's
     // distance belongs only to the ordinary match, never to a different repair.
     let complete = exact_tokens == n && pairs + 1 == n;
-    let prefix = if !complete && (1..=2).contains(&n) && distance > 0 && !plan.tamil_only {
+    let mut prefix = if !complete && (1..=2).contains(&n) && distance > 0 && !plan.tamil_only {
         plan.skeleton_variants
             .iter()
             .filter(|v| v.tokens.len() == n as usize)
             .find_map(|v| {
-                let span = repaired_prefix(v, candidate).or_else(|| mixed_prefix(v, candidate))?;
-                Some((span, 6899u16.saturating_sub(v.cost / 3)))
+                repaired_prefix(v, candidate).or_else(|| {
+                    mixed_prefix(v, candidate)
+                        .map(|span| (span, 6899u16.saturating_sub(v.cost / 3)))
+                })
             })
     } else {
         None
@@ -423,7 +531,11 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
     // boundaries. Only use the combined alignment with a strong trigram
     // match, and highlight the interval we actually verified.
     if n == 2 && (pairs == 0 || exact_tokens == 0) {
-        let pair = word_pair(variant, &candidate.keys.roman_key);
+        let pair = if plan.tamil_only && distance <= 3500 {
+            tamil_pair(variant, candidate)
+        } else {
+            word_pair(variant, &candidate.keys.roman_key)
+        };
         if pair.is_some() {
             exact_tokens = 1;
         }
@@ -466,17 +578,28 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
             rare = plan.fragments.iter().any(|f| f.idf_bp >= 9000);
         }
     }
-    if n >= 3
-        && distance <= 3500
-        && pairs + 1 < n
-        && verifies_latin_line(variant, &candidate.keys.roman_key)
-    {
-        hits.clear();
-        hits.push(0..text.len());
-        covered = total;
-        pairs = n - 1;
-        ubiquitous = plan.fragments.iter().all(|f| f.ubiquitous);
-        rare = plan.fragments.iter().any(|f| f.idf_bp >= 9000);
+    if n >= 3 && !plan.tamil_only && distance <= 3500 && pairs + 1 < n {
+        let verifies = |v: &Variant| {
+            verifies_latin_line(v, &candidate.keys.roman_key)
+                || joined_source_words(candidate)
+                    .is_some_and(|words| verifies_latin_line(v, &words))
+        };
+        if verifies(variant) {
+            hits.clear();
+            hits.push(0..text.len());
+            covered = total;
+            pairs = n - 1;
+            ubiquitous = plan.fragments.iter().all(|f| f.ubiquitous);
+            rare = plan.fragments.iter().any(|f| f.idf_bp >= 9000);
+        } else if variant.cost > 0
+            && plan
+                .skeleton_variants
+                .first()
+                .is_some_and(|v| v.cost == 0 && verifies(v))
+        {
+            // Independent literal evidence, without the selected spelling's distance.
+            prefix = Some((0..text.len(), 6000));
+        }
     }
     if hits.is_empty() && prefix.is_none() {
         return None;
@@ -499,9 +622,28 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
         && (variant.cost == 0 || n == 1)
         && plan.original.trim().chars().count() >= 7
         && score >= plan.accept_threshold
-        && text.starts_with(variant.text.as_bytes())
+        && (text.starts_with(variant.text.as_bytes())
+            || (n == 1
+                && variant.cost == 0
+                && variant.text.len() >= 6
+                && variant.text.strip_suffix('r').is_some_and(|stem| {
+                    candidate
+                        .keys
+                        .roman_skeleton
+                        .strip_prefix(stem)
+                        .is_some_and(|tail| tail.starts_with("tr"))
+                })
+                && candidate
+                    .keys
+                    .normalized
+                    .split_whitespace()
+                    .next()
+                    .is_some_and(|word| word.contains("ற்ற"))))
     {
-        let ceiling = if variant.text.len() <= 5
+        // A prefix ending inside ற்ற can be typed as the first r of rr.
+        let ceiling = if !text.starts_with(variant.text.as_bytes()) {
+            6799
+        } else if variant.text.len() <= 5
             && !candidate
                 .keys
                 .roman_key
@@ -578,6 +720,7 @@ mod tests {
             verifies_latin_line(&p.skeleton_variants[0], s)
         };
         assert!(check("malar vle kumaran", "malar vele kumaran"));
+        assert!(!check("an saravana vle", "anj saravana vele"));
         assert!(!check("malar pul kumaran", "malar vele kumaran"));
         assert!(!check("malar vle kumaran", "malar vele kumaran end"));
         assert!(!check("malar vle kumaran", "malar vele kumaral"));

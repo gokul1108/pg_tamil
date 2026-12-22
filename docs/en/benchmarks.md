@@ -1,0 +1,50 @@
+# Benchmarks
+
+[தமிழ்](../ta/benchmarks.md) · **English** · [Guide](README.md)
+
+## What can be repeated today
+
+First do the [development setup](../../README.md#development). These need nothing but the repository:
+
+| Question | Command |
+|---|---|
+| Are Rust and WASM the same, byte for byte? | `bindings/wasm/scripts/parity.sh` |
+| Does the extension work on PostgreSQL 17? (Also 16 and 18) | `scripts/pgrx.sh 17` |
+| Does search in the database equal search in the application? | See below |
+| Does the Neon latency tool work, on a local database? | `pnpm test:neon` |
+
+```sh
+docker compose -f docker/compose.yml up -d --wait --build postgres-native
+export PG_TAMIL_PGRX_URL=postgres://pgtamil:pgtamil@localhost:54318/pgtamil # local throwaway credential
+pnpm bench:native --edition fixtures/editions/sample --out tmp/run-e.md
+```
+
+## What needs data that is not here
+
+Search quality is measured on a licensed edition and on queries that people reviewed. Neither exists in this repository yet, so **no quality figure is official**.
+
+| Run | What it searches with |
+|---|---|
+| A | PostgreSQL substring search |
+| B | PostgreSQL full-text search |
+| C | A common transliteration with trigram similarity |
+| D | pg_tamil in the application |
+| E | pg_tamil in the database |
+
+```sh
+pnpm labels:validate <labels.jsonl> --edition <edition>
+pnpm bench:baselines --edition <edition> --labels <labels.jsonl> --out <new.md>          # A, B and C
+pnpm bench:compare --runs C,D --split dev --edition <edition> --out <new.md>
+```
+
+The labelled queries come in two parts. `dev` is for improving the search. `test` stays closed until one final run that the project owner approves, because a test that has been looked at no longer tests anything. The commands refuse to open it.
+
+## Reading a report
+
+- **Hit@1** and **Hit@5**: how often a right line is first, or among the first five.
+- **False confident**: how often the search gives an answer to a query that has none. Lower is better.
+- **p50** and **p95**: half, or 95%, of the searches were at least this fast. Compare them only when they come from the same machine and run.
+
+A report also has checksums of the songs, the labels and the rules. Compare two reports only if the songs and labels are the same.
+
+The [local reports](../benchmarks/sabha-local.md) used generated queries on a private corpus. They helped development. They do not show how well the search serves real readers.

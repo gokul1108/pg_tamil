@@ -6,7 +6,7 @@ use tamil_search::{
 };
 
 use crate::error::SqlError;
-use crate::scalars::Scalars;
+use crate::scalars::Positions;
 use crate::trgm::word_distance_bp;
 use crate::{RulesVersion, variant_text};
 
@@ -89,7 +89,8 @@ pub fn explain(line: &str, query: &str, v: RulesVersion) -> Result<Explanation, 
         }),
         _ => None,
     };
-    let mut scalars = Scalars::new(line);
+    let spans = hit.as_ref().map_or(&[][..], |h| &h.spans);
+    let chars = Positions::new(line, spans.iter().flat_map(|s| [s.start, s.end]));
     Ok(Explanation {
         matched: hit.is_some(),
         accepted,
@@ -97,12 +98,11 @@ pub fn explain(line: &str, query: &str, v: RulesVersion) -> Result<Explanation, 
         match_kind: hit.as_ref().map(|h| h.match_kind),
         score: hit.as_ref().map(|h| h.score),
         accept_threshold: plan.accept_threshold,
-        spans: hit
+        spans: spans
             .iter()
-            .flat_map(|h| &h.spans)
             .map(|s| CharSpan {
-                start: scalars.at(s.start),
-                end: scalars.at(s.end),
+                start: chars.at(s.start),
+                end: chars.at(s.end),
                 unit: "char",
             })
             .collect(),

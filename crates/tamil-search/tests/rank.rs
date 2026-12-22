@@ -3,7 +3,7 @@ use serde::Deserialize;
 use tamil_search::ByteSpan;
 use tamil_search::{
     Candidate, Evidence::*, MatchKind, QueryPlan, RankStatus, Ranking, RulesVersion, TermStats,
-    Tier, plan_query, rank,
+    Tier, plan_query, rank, rank_polled,
 };
 
 #[derive(Deserialize)]
@@ -490,4 +490,20 @@ fn incomplete_retroflex_prefix_preserves_exact_opening_precedence() {
     let unrelated = approximate_case("chinthur", "சிந்துவி", 2857);
     assert!(exact.results[0].score > partial.results[0].score);
     assert!(partial.results[0].score > unrelated.results[0].score);
+}
+
+// The PostgreSQL extension stops a cancelled ranking in `poll`, so both loops
+// over the candidates have to call it, without changing any result.
+#[test]
+fn rank_polled_polls_every_loop_and_matches_rank() {
+    let mut second_loop = false;
+    for line in include_str!("../../../fixtures/ranking/v1.jsonl").lines() {
+        let c: Input = serde_json::from_str(line).unwrap();
+        let mut polls = 0;
+        let got = rank_polled(&c.plan, &c.candidates, &mut || polls += 1);
+        assert_eq!(got, rank(&c.plan, &c.candidates));
+        assert!(polls >= c.candidates.len());
+        second_loop |= polls > c.candidates.len();
+    }
+    assert!(second_loop);
 }

@@ -18,10 +18,11 @@ use pgrx::iter::TableIterator;
 use pgrx::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tamil_core::RulesVersion;
+use tamil_core::{AnalysisError, RulesVersion};
 use tamil_search::{Candidate, QueryPlan, TermStats, Variant};
 
 use error::{SqlError, invalid, or_raise};
+use scalars::Positions;
 
 pg_module_magic!(name, version);
 
@@ -80,12 +81,17 @@ fn tamil_tokenize(
     ),
 > {
     let v = or_raise(error::version(version));
-    let mut scalars = scalars::Scalars::new(input);
-    let rows: Vec<_> = tamil_core::tokenize(input, v)
+    let tokens = tamil_core::tokenize(input, v);
+    let chars = Positions::new(input, tokens.iter().flat_map(|t| [t.start, t.end]));
+    let rows: Vec<_> = tokens
         .into_iter()
         .map(|t| {
-            let (start, end) = (scalars.at(t.start), scalars.at(t.end));
-            (t.text, wire_name(&t.script), start, end)
+            (
+                t.text,
+                wire_name(&t.script),
+                chars.at(t.start),
+                chars.at(t.end),
+            )
         })
         .collect();
     TableIterator::new(rows)
@@ -184,10 +190,50 @@ fn tamil_plan_query(query: &str, version: i32, stats: JsonB) -> JsonB {
     })())
 }
 
+/// C1 limits, and what they allow a plan or a line's keys to hold. A plan
+/// from `tamil_plan_query` is always inside them. Without them a hand-made
+/// plan could make ranking arbitrarily slow.
+const MAX_QUERY_SCALARS: usize = 200;
+const MAX_LINE_BYTES: usize = 4096;
+const MAX_VARIANTS: usize = 8;
+const MAX_PLAN_TEXT: usize = 4096;
+/// No C5 to C7 key is more than four times as long as its line.
+const MAX_KEY_BYTES: usize = 4 * MAX_LINE_BYTES;
+
+/// Whether every array in `v` has at most one item per query character, and
+/// every string is no longer than a plan can hold.
+fn plan_part_is_bounded(v: &Value) -> bool {
+    match v {
+        Value::String(s) => s.len() <= MAX_PLAN_TEXT,
+        Value::Array(items) => {
+            items.len() <= MAX_QUERY_SCALARS && items.iter().all(plan_part_is_bounded)
+        }
+        Value::Object(fields) => fields.values().all(plan_part_is_bounded),
+        _ => true,
+    }
+}
+
 fn parse_plan(plan: Value) -> Result<QueryPlan, SqlError> {
-    let plan: QueryPlan = serde_json::from_value(object(plan, "plan")?)
-        .map_err(|e| invalid(format!("invalid plan: {e}")))?;
+    let plan = object(plan, "plan")?;
+    // `original` is untrimmed, so only its trimmed length is limited.
+    let bounded = plan
+        .as_object()
+        .into_iter()
+        .flatten()
+        .all(|(name, v)| name == "original" || plan_part_is_bounded(v));
+    let plan: QueryPlan =
+        serde_json::from_value(plan).map_err(|e| invalid(format!("invalid plan: {e}")))?;
     RulesVersion::try_from(plan.rules_version)?;
+    let scalars = plan.original.trim().chars().count();
+    if scalars > MAX_QUERY_SCALARS {
+        return Err(AnalysisError::QueryTooLong { scalars }.into());
+    }
+    if !bounded
+        || plan.compact_patterns.len() > MAX_VARIANTS
+        || plan.skeleton_variants.len() > MAX_VARIANTS
+    {
+        return Err(invalid("plan is larger than any query can produce"));
+    }
     // C12: token spans must index `original`.
     if plan
         .tokens
@@ -201,6 +247,27 @@ fn parse_plan(plan: Value) -> Result<QueryPlan, SqlError> {
     Ok(plan)
 }
 
+fn parse_candidate(candidate: Value) -> Result<Candidate, SqlError> {
+    let c: Candidate = serde_json::from_value(object(candidate, "candidate")?)
+        .map_err(|e| invalid(format!("invalid candidate: {e}")))?;
+    let bytes = c.original_text.len();
+    if bytes > MAX_LINE_BYTES {
+        return Err(AnalysisError::InputTooLarge { bytes }.into());
+    }
+    let keys = [
+        &c.keys.normalized,
+        &c.keys.compact_ascii,
+        &c.keys.roman_key,
+        &c.keys.roman_skeleton,
+    ];
+    if keys.iter().any(|k| k.len() > MAX_KEY_BYTES) {
+        return Err(invalid(
+            "candidate keys are larger than any line can produce",
+        ));
+    }
+    Ok(c)
+}
+
 /// Ranks candidate lines (C10). Plan, candidates and result are native JSON.
 #[pg_extern(immutable, strict, parallel_safe)]
 fn tamil_rank(plan: JsonB, candidates: JsonB) -> JsonB {
@@ -211,18 +278,20 @@ fn tamil_rank(plan: JsonB, candidates: JsonB) -> JsonB {
         };
         let candidates = items
             .into_iter()
-            .map(|c| {
-                serde_json::from_value(object(c, "candidate")?)
-                    .map_err(|e| invalid(format!("invalid candidate: {e}")))
-            })
-            .collect::<Result<Vec<Candidate>, SqlError>>()?;
-        to_json(&tamil_search::rank(&plan, &candidates))
+            .map(parse_candidate)
+            .collect::<Result<Vec<_>, _>>()?;
+        // Lets statement_timeout and cancellation stop a long ranking.
+        let ranking = tamil_search::rank_polled(&plan, &candidates, &mut || {
+            pgrx::check_for_interrupts!();
+        });
+        to_json(&ranking)
     })())
 }
 
 #[cfg(any(test, feature = "pg_test"))]
 #[pg_schema]
 mod tests {
+    use pgrx::JsonB;
     use pgrx::prelude::*;
     use serde_json::{Value, json};
 
@@ -596,6 +665,71 @@ mod tests {
         }
         let (_, _, detail) = error_of(&format!("SELECT {}", rank_sql(&future, &json!([]))));
         assert_eq!(detail, r#"{"code":"UnknownRulesVersion","version":2}"#);
+    }
+
+    // A forged plan or oversized candidates must not buy unbounded work. These
+    // are the sizes that the planner and C1 allow.
+    #[pg_test]
+    fn tamil_rank_rejects_inputs_larger_than_search_can_produce() {
+        let with = |path: &str, value: Value| {
+            let mut plan = c18_plan();
+            *plan.pointer_mut(path).unwrap() = value;
+            plan
+        };
+        let variants = |n: usize| Value::Array(vec![c18_plan()["skeleton_variants"][0].clone(); n]);
+        assert_eq!(
+            Spi::get_one::<bool>(&format!(
+                "SELECT {} IS NOT NULL",
+                rank_sql(&with("/skeleton_variants", variants(8)), &json!([]))
+            )),
+            Ok(Some(true))
+        );
+        for plan in [
+            with("/skeleton_variants", variants(9)),
+            with("/compact_patterns", variants(9)),
+            with(
+                "/fragments",
+                Value::Array(vec![c18_plan()["fragments"][0].clone(); 201]),
+            ),
+            with("/fragments/0/skeleton", "a".repeat(4097).into()),
+        ] {
+            let (state, message, _) = error_of(&format!("SELECT {}", rank_sql(&plan, &json!([]))));
+            assert_eq!(state, "22023");
+            assert!(message.starts_with("InvalidInput: "), "{message}");
+        }
+        let long = with("/original", format!("{:201}|", "muthai tharu pathi").into());
+        let (_, _, detail) = error_of(&format!("SELECT {}", rank_sql(&long, &json!([]))));
+        assert_eq!(detail, r#"{"code":"QueryTooLong","scalars":202}"#);
+
+        let mut c = c18_candidate();
+        c["original_text"] = "a".repeat(4097).into();
+        let (_, _, detail) = error_of(&format!("SELECT {}", rank_sql(&c18_plan(), &json!([c]))));
+        assert_eq!(detail, r#"{"bytes":4097,"code":"InputTooLarge"}"#);
+        let mut c = c18_candidate();
+        c["keys"]["roman_skeleton"] = "a".repeat(16_385).into();
+        let (state, message, _) =
+            error_of(&format!("SELECT {}", rank_sql(&c18_plan(), &json!([c]))));
+        assert_eq!(state, "22023");
+        assert!(message.starts_with("InvalidInput: "), "{message}");
+    }
+
+    // A pending cancel or statement_timeout must stop a ranking between
+    // candidates. Calling the function directly leaves no other place to stop.
+    #[pg_test(error = "canceling statement due to user request")]
+    fn tamil_rank_can_be_cancelled() {
+        unsafe {
+            pg_sys::QueryCancelPending = 1;
+            pg_sys::InterruptPending = 1;
+        }
+        crate::tamil_rank(JsonB(c18_plan()), JsonB(json!([c18_candidate()])));
+    }
+
+    // Overlapping spans (CR-9) walk backwards. Order must not matter.
+    #[pg_test]
+    fn char_positions_accept_offsets_in_any_order() {
+        let text = "aதமிb";
+        let at = crate::scalars::Positions::new(text, [11, 0, 4, 1, 4, 10]);
+        assert_eq!([0, 1, 4, 10, 11].map(|b| at.at(b)), [1, 2, 3, 5, 6]);
     }
 
     #[pg_test]

@@ -130,11 +130,19 @@ fn joined(plan: &QueryPlan, a: &Candidate, b: &Candidate) -> bool {
     }
 }
 
-fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
+fn cross_line(
+    plan: &QueryPlan,
+    lines: &[&Candidate],
+    poll: &mut dyn FnMut(),
+) -> Option<RankedSong> {
     let first = lines.first()?;
     let count = plan.fragments.len();
     if count == 1 || (count == 2 && plan.tamil_only) {
-        if let Some(pair) = lines.windows(2).find(|p| joined(plan, p[0], p[1])) {
+        let pair = lines.windows(2).find(|p| {
+            poll();
+            joined(plan, p[0], p[1])
+        });
+        if let Some(pair) = pair {
             return Some(RankedSong {
                 song_id: first.song_id,
                 song_number: first.song_number.clone(),
@@ -155,6 +163,7 @@ fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
     let mut adjacent = None;
     let mut any = vec![None; count];
     for &line in lines {
+        poll();
         let (code, units) = compact_ascii_indexed(&line.keys.normalized);
         let mut all = true;
         for (i, f) in plan.fragments.iter().enumerate() {
@@ -237,7 +246,12 @@ fn append_support(song: &mut RankedSong, id: i64, no: i32) {
     }
 }
 
-fn songs(plan: &QueryPlan, results: &[RankedLine], candidates: &[Candidate]) -> Vec<RankedSong> {
+fn songs(
+    plan: &QueryPlan,
+    results: &[RankedLine],
+    candidates: &[Candidate],
+    poll: &mut dyn FnMut(),
+) -> Vec<RankedSong> {
     let mut songs = BTreeMap::new();
     for r in results {
         let song = songs.entry(r.song_id).or_insert_with(|| RankedSong {
@@ -259,7 +273,7 @@ fn songs(plan: &QueryPlan, results: &[RankedLine], candidates: &[Candidate]) -> 
         }
         for (id, mut lines) in groups {
             lines.sort_by_key(|c| c.line_no);
-            let Some(cross) = cross_line(plan, &lines) else {
+            let Some(cross) = cross_line(plan, &lines, poll) else {
                 continue;
             };
             if cross.score < plan.accept_threshold {
@@ -293,6 +307,13 @@ pub fn rank(plan: &QueryPlan, candidates: &[Candidate]) -> Ranking {
     rank_with_sources(plan, candidates).0
 }
 
+/// [`rank`], calling `poll` before the work on each candidate. The PostgreSQL
+/// extension checks for cancellation there. `poll` cannot change the result.
+#[doc(hidden)]
+pub fn rank_polled(plan: &QueryPlan, candidates: &[Candidate], poll: &mut dyn FnMut()) -> Ranking {
+    ranked(plan, candidates, poll).0
+}
+
 /// Give span adapters the source selected by the same C10 tie-breaks as the
 /// ranking. Reconstructing it from the line ID and revision can be ambiguous
 /// when the caller supplies conflicting candidates.
@@ -301,8 +322,17 @@ pub fn rank_with_sources<'a>(
     plan: &QueryPlan,
     candidates: &'a [Candidate],
 ) -> (Ranking, BTreeMap<i64, &'a str>) {
+    ranked(plan, candidates, &mut || {})
+}
+
+fn ranked<'a>(
+    plan: &QueryPlan,
+    candidates: &'a [Candidate],
+    poll: &mut dyn FnMut(),
+) -> (Ranking, BTreeMap<i64, &'a str>) {
     let mut best = BTreeMap::new();
     for c in candidates {
+        poll();
         let Some(hit) = line(plan, c) else {
             continue;
         };
@@ -331,7 +361,7 @@ pub fn rank_with_sources<'a>(
         .unzip();
     results.sort_by_key(|r| (Reverse(r.score), r.tier, r.song_id, r.line_no));
     let accepted = results.partition_point(|r| r.score >= plan.accept_threshold);
-    let songs = songs(plan, &results[..accepted], candidates);
+    let songs = songs(plan, &results[..accepted], candidates, poll);
     let ranking = if accepted == 0 && songs.is_empty() {
         results.truncate(3);
         Ranking {

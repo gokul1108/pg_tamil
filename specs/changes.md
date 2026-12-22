@@ -308,12 +308,22 @@ The plan and T6.1 leave some behaviour open. These are the choices made:
 
 - **`tamil_length`** counts C3 units. Each Tamil letter counts once, and so does every other character, including spaces and stray marks. Without Tamil it equals `length()`.
 - **`tamil_letters` and `tamil_length`** do not normalize, as in C3 and the WASM adapter.
-- **`tamil_candidates`** returns the C8 whole-query variants as readable text, not as encoded keys. For Tamil-only queries it merges both C8 lists, because the skeleton list drops variants that differ only in a doubled consonant.
-- **`tamil_explain_match`** plans with empty statistics and ranks the one line with `rank`. Its score is therefore the score search gives without term statistics. It covers neither aliases nor matches across two lines, which need the database. Its spans carry `"unit": "char"`: 1-based characters with an exclusive end, as C4 defines for SQL.
+- **`tamil_candidates`** returns the C8 whole-query variants as readable text, not as encoded keys. It merges both C8 lists, because the skeleton list drops variants that differ only in a doubled consonant. The compact list of a mixed query holds only its Tamil words, so the other words are put back from the query.
+- **`tamil_explain_match`** plans with empty statistics and ranks the one line with `rank`, as if search had retrieved it. It does not say whether search would retrieve the line, because C15 retrieval depends on the other lines. It uses a line number other than 1, so the score leaves out the C10 bonus for opening lines. It covers neither aliases nor matches across two lines. `penalties` names the variant whose cost is in the score. `skeleton_distance_bp` is `null` when a verified repair set the score, because a repair is not charged for distance. Its spans carry `"unit": "char"`: 1-based characters with an exclusive end, as C4 defines for SQL.
 - **Trigram distance.** Branch C scores depend on the `pg_trgm` word distance. The extension must not depend on `pg_trgm` or on the caller's `search_path`, so `crates/pg-tamil/src/trgm.rs` ports that calculation. A test compares it with the real `pg_trgm` for every pair of fixture skeletons on each major.
-- **`InvalidInput`.** Values that SQL typing lets through raise it with SQLSTATE 22023, as in the WASM adapter: a negative version, a profile other than `literature`, and `jsonb` of the wrong shape.
-- **Limits.** `tamil_rank` takes `jsonb` from any caller, so it rejects a plan or candidate larger than C1 and C8 allow. It also checks for cancellation before each candidate, through a hidden `rank_polled` in `tamil-search`. The hook cannot change a result.
+- **`InvalidInput`.** Values that SQL typing lets through raise it with SQLSTATE 22023, as in the WASM adapter: a negative version, a profile other than `literature`, and `jsonb` that has the wrong shape, an unsafe integer, or a number or depth that Rust cannot read.
+- **Limits.** Any caller can pass any `jsonb`, so `tamil_rank` rejects a plan or candidate larger than C1 and C8 allow, and more than 2,500 candidates, which is the sum of the C15 budgets. A `jsonb` argument may hold 64 MiB, a statistics term 512 bytes, and text for the functions without a C1 limit 1 MiB. Ranking and building statistics check for cancellation in every loop, through hidden `*_polled` functions in `tamil-search`. The hooks cannot change a result.
 - **pgrx 0.19.5.** pgrx 0.20 needs Rust 1.99.1 and the workspace pins 1.98.1.
 - **Own workspace.** `crates/pg-tamil` has its own lockfile, so `cargo test --workspace` does not need PostgreSQL headers. `scripts/pgrx.sh` runs it in the image that CI uses.
 - **Run E.** "All in PostgreSQL" covers planning, the C15 queries and ranking. The application still sends the C15 statements and passes the candidates to `tamil_rank`, because their orchestration is TypeScript that a server-side copy would have to duplicate. `searchEdition` takes an optional engine, so Runs D and E share all other code and the comparison covers the full response.
 - **Ports.** `docker/compose.yml` now publishes its databases on 127.0.0.1 only.
+
+**Review.** GPT 6.3 Astra (high) reviewed phase 6 once and asked for changes: seven important and five minor. All twelve are fixed, each with a test where a test can show it. There was no second round.
+
+- CI built the wrong image stage.
+- Valid plans with long whitespace around the query were refused.
+- `tamil_explain_match` could give another score than search, and could name a variant that did not set the score.
+- `jsonb` that Rust cannot read raised an internal error, records given as arrays were accepted, and IDs were not checked.
+- Some work had no upper bound or could not be cancelled.
+- Run E did not check spans or the timed answers. The parity adapter did not check that `DETAIL` is canonical.
+- `tamil_candidates` left out some variants of mixed queries, and G6 lacked the details needed to repeat its rehearsal.

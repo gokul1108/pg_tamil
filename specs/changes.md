@@ -351,7 +351,14 @@ Built on `phase6/native-extension` with the same standing as phase 6: not merged
 
 The owner asked for a benchmark on Project Madurai's Thirukkural. It is an extra check in [benchmarks/thirukkural](../benchmarks/thirukkural/README.md) and decides no gate.
 
-- **Text.** The limit of two real lines per song protects the Thiruppugazh edition until H0. It does not apply here, because this page may be distributed as it is.
+- **Text.** The limit of two real lines per song protects the Thiruppugazh edition until H0. It does not apply here, because the texts are published for distribution. Project Madurai asks to be contacted before online distribution, which is still open.
 - **Labels.** A script builds the queries, so every label stays `proposed` with no votes. They never enter `benchmarks/thiruppugazh/labels`, and the evaluation loader would refuse them.
-- **Finding.** A whole kural in Tanglish is answered in 155 of 200 cases. The right kural is always among the candidates and ranking rejects it. No rule was changed. A fix needs its own change request, and then a new set of queries to measure it.
+- **Finding.** A whole kural in Tanglish is answered in 153 of 200 cases. In the other 47 the right kural was among the candidates and there was no confident answer. No rule was changed. A fix needs its own change request, and then a new set of queries to measure it.
 - **CI** now also runs on pushes to `phase6/**`.
+
+**Review.** GPT 6.3 Astra (high) reviewed the benchmark once and asked for changes: four important and five minor. All nine are fixed. There was no second round. The figures above come from the run after the fixes.
+
+- Some Tanglish lines break at another word than the searched edition, so their labels were wrong. They are now left out by a check that does not use pg_tamil.
+- The list of misses called a right kural with another line an unrelated one.
+- The follow-up figures and the extension check came from scripts that were not in the repository. The command now produces them.
+- The Nālaṭiyār lines were an edited extract without credit. The unchanged page is now included and credited, and the audit row is open.

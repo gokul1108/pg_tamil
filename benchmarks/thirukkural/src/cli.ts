@@ -5,9 +5,11 @@ import { parseArgs } from 'node:util';
 import { RUNS, sha256, withEdition } from '@pg-tamil/baselines/src/edition.ts';
 import { runSystem, type RunResult } from '@pg-tamil/harness/src/run.ts';
 import { BUNDLE_SHA256 } from '@pg-tamil/wasm';
+import { compareNative } from '@pg-tamil/baselines/src/runE.ts';
+import { diagnose } from './diagnose.ts';
 import { loadKural } from './kural.ts';
 import { buildSets, loadSources } from './queries.ts';
-import { renderKural } from './report.ts';
+import { rankOf, renderKural } from './report.ts';
 
 const INTRO = `# Thirukkural benchmark
 
@@ -21,23 +23,31 @@ Runs A to D search the 1,330 kurals of Project Madurai's page for queries that a
 /** pnpm bench:kural --out <new.md> */
 export async function benchKural(out: string): Promise<void> {
   const manifest = await loadKural();
-  const sets = buildSets(manifest, await loadSources());
+  const sources = await loadSources();
+  const sets = buildSets(manifest, sources);
   const labels = sets.flatMap(s => s.labels);
   const report = await withEdition(manifest, RUNS, async ({ systems, pool }) => {
     const { rows } = await pool.query<{ server_version: string }>('SHOW server_version');
     const runs: RunResult[] = [];
     // The first queries of a run pay for connections and caches, so they run once untimed.
     for (const system of systems) {
-      await runSystem(system, labels.slice(0, 50));
+      await runSystem(system, labels.filter((_, i) => i % 20 === 0));
       runs.push(await runSystem(system, labels));
     }
+    const missed = runs.at(-1)!.outcomes.filter(o => o.label.id.startsWith('roman-couplet') && rankOf(o) !== 1);
+    const diagnosis = await diagnose(systems.at(-1)!, missed, kural => sources.romanised[Number(kural) - 1]!.map(l => l.toLowerCase()));
     return renderKural(sets, runs, {
       postgres: rows[0]!.server_version, node: process.version, cpu: cpus()[0]?.model ?? 'unknown',
       source_sha256: manifest.manifest_sha256, queries_sha256: sha256(labels), bundle_sha256: BUNDLE_SHA256,
-    });
+    }, diagnosis);
   });
+  const server = process.env.PG_TAMIL_PGRX_URL;
+  const extension = server
+    ? await compareNative(manifest, labels.map(l => l.query), { server, rounds: 0 }).then(r =>
+      `pg_tamil ${r.extension} on PostgreSQL ${r.postgres} gave the same response as the application for ${r.queries - r.differences.length} of ${r.queries} queries.`)
+    : 'Not run. It needs `PG_TAMIL_PGRX_URL`.';
   await mkdir(dirname(out), { recursive: true });
-  await writeFile(out, `${INTRO}\n\n${report}`, { flag: 'wx' });
+  await writeFile(out, `${INTRO}\n\n${report}\n## The PostgreSQL extension\n\n${extension}\n`, { flag: 'wx' });
 }
 
 if (import.meta.main) {

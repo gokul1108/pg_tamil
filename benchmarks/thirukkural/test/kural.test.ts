@@ -1,11 +1,16 @@
 import { describe, expect, test } from 'vitest';
 import { compact, loadKural, parseKural } from '../src/kural.ts';
-import { buildSets, loadSources, SETS } from '../src/queries.ts';
+import { sameWords } from '../src/align.ts';
+import { respell } from '../src/diagnose.ts';
+import { buildSets, loadSources, SETS, type SetName } from '../src/queries.ts';
 
 const manifest = await loadKural();
 const line = (kural: number, no: number) => manifest.songs[kural - 1]!.lines[no - 1]!.text;
 const sources = await loadSources();
 const sets = buildSets(manifest, sources);
+const pool = buildSets(manifest, sources, true);
+const from = (all: typeof sets, name: SetName) => all.find(s => s.name === name)!.labels;
+const answers = (l: (typeof sets)[number]['labels'][number]) => l.accept.map(a => `${a.song_number}/${a.line_no}`);
 
 describe('the Project Madurai page', () => {
   test('gives 1,330 kurals of two Tamil lines', () => {
@@ -53,9 +58,9 @@ describe('the query sets', () => {
 
   test('accept every line that holds the original words', () => {
     const lines = manifest.songs.flatMap(s => s.lines.map(l => ({ key: `${s.song_number}/${l.line_no}`, text: compact(l.text) })));
-    for (const name of ['tamil-line', 'tamil-phrase', 'tamil-joined']) {
-      for (const l of sets.find(s => s.name === name)!.labels) {
-        const wanted = lines.filter(x => name === 'tamil-phrase' ? x.text.includes(compact(l.query)) : x.text === compact(l.query));
+    for (const name of ['tamil-line', 'tamil-joined'] as const) {
+      for (const l of from(sets, name)) {
+        const wanted = lines.filter(x => x.text === compact(l.query));
         expect(l.accept.map(a => `${a.song_number}/${a.line_no}`)).toEqual(wanted.map(x => x.key));
         expect(wanted.length).toBeGreaterThan(0);
       }
@@ -63,12 +68,26 @@ describe('the query sets', () => {
   });
 
   test('accept both kurals that share a line', () => {
-    const shared = sets.find(s => s.name === 'roman-line')!;
-    // 54 and 988 end alike. The pool, not the sample, has to know that.
-    expect(compact(line(54, 2))).toBe(compact(line(988, 2)));
-    for (const l of shared.labels) {
-      if (l.accept.some(a => a.song_number === '54' && a.line_no === 2)) expect(l.accept).toHaveLength(2);
+    expect(answers(from(pool, 'tamil-line').find(l => l.query === line(54, 2))!)).toEqual(['54/2', '988/2']);
+    expect(answers(from(pool, 'roman-line').find(l => l.query === 'theeraa itumpai tharum')!)).toEqual(['508/2', '510/2']);
+  });
+
+  test('a phrase starts at a word, whatever its spacing', () => {
+    // 706 has "katuththadhu kaattum", which only contains the letters of "atuththadhu kaattum".
+    expect(sources.romanised[705]!.join(' ')).toMatch(/Katuththadhu Kaattum/);
+    expect(answers(from(pool, 'roman-opening').find(l => l.query === 'atuththadhu kaattum')!)).toEqual(['706/1']);
+    for (const l of [...from(pool, 'tamil-phrase'), ...from(pool, 'roman-opening')]) {
+      expect(answers(l).some(a => a.startsWith(`${l.song_family}/`))).toBe(true);
     }
+  });
+
+  test('leave out romanised lines that break elsewhere', () => {
+    const lineKurals = new Set([...from(pool, 'roman-line'), ...from(pool, 'roman-typo')].map(l => l.song_family));
+    const wholeKurals = new Set(from(pool, 'roman-couplet').map(l => l.song_family));
+    for (const shifted of ['34', '205', '398', '895']) expect(lineKurals.has(shifted)).toBe(false);
+    expect(wholeKurals.has('398')).toBe(true); // the same words, only broken elsewhere
+    expect(wholeKurals.has('74')).toBe(false); // its last word is missing
+    expect(lineKurals.size).toBeGreaterThan(1100);
   });
 
   test('use the independent romanisation, without its damaged lines', () => {
@@ -86,11 +105,26 @@ describe('the query sets', () => {
     }
   });
 
-  test('negatives occur in no kural', () => {
+  test('negatives occur in no kural and accept nothing', () => {
     const all = manifest.songs.flatMap(s => s.lines.map(l => compact(l.text)));
-    for (const l of sets.find(s => s.name === 'tamil-absent')!.labels) {
+    for (const l of from(sets, 'roman-absent')) {
+      expect(l.query).toMatch(/^[a-z ]+$/);
+      expect(l.accept).toEqual([]);
+    }
+    for (const l of from(sets, 'tamil-absent')) {
       expect(all.some(text => text.includes(compact(l.query)) || compact(l.query).includes(text))).toBe(false);
       expect(l.accept).toEqual([]);
     }
   });
+});
+
+test('sameWords compares word counts and consonants', () => {
+  expect(sameWords('பகவன் முதற்றே உலகு', 'pakavan mudhatre ulaku')).toBe(true);
+  expect(sameWords('பகவன் முதற்றே உலகு', 'mudhatre ulaku')).toBe(false);
+  expect(sameWords('எழுமையும் ஏமாப் புடைத்து', 'oruvarku ezhumaiyum emaap')).toBe(false);
+});
+
+test('respell writes the glide as y and leaves other vowels alone', () => {
+  expect(respell('poiyaamai vaaimai')).toBe('poyyaamai vaaymai');
+  expect(respell('ilaiya kathai')).toBe('ilaiya kathai');
 });

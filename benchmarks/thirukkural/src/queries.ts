@@ -3,9 +3,9 @@ import type { Label } from '@pg-tamil/harness/src/labels.ts';
 import { mulberry32 } from '@pg-tamil/harness/src/stats.ts';
 import type { EditionManifest } from '@pg-tamil/importer/source';
 import { lineKeys, RULES_VERSION } from '@pg-tamil/wasm';
-import { compact } from './kural.ts';
+import { sameWords } from './align.ts';
+import { compact, tamilWords } from './kural.ts';
 
-/** `independent`: the text of the query was written by someone else, not derived by this script. */
 export const SETS = [
   { name: 'tamil-line', category: 'exact', size: 200, title: 'Tamil, one full line' },
   { name: 'tamil-phrase', category: 'partial', size: 200, title: 'Tamil, two words from a line' },
@@ -25,10 +25,19 @@ export type QuerySet = (typeof SETS)[number] & { labels: Label[] };
 export interface Sources {
   /** The two lines of each kural, as another project romanised them. */
   romanised: [string, string][];
+  /** Lines of the Nālaṭiyār with at least three words. */
   otherVerse: string[];
 }
 
 const source = (name: string) => readFile(new URL(`../source/${name}`, import.meta.url), 'utf8');
+
+/** The verse lines of the Nālaṭiyār page. Lines with a character outside Tamil and simple punctuation are damaged or headings. */
+export function parseVerse(html: string): string[] {
+  const body = html.slice(html.indexOf('<h3> நாலடியார்</h3>'));
+  const lines = body.split(/<br>/).map(part => part.replace(/<[^>]*>/g, '').trim().replace(/^\d+\.\s*/, ''))
+    .filter(line => /^[\p{Script=Tamil}\s.,;?!-]+$/u.test(line)).map(tamilWords);
+  return [...new Set(lines)].filter(line => line.split(' ').length >= 3);
+}
 
 export async function loadSources(): Promise<Sources> {
   const rows = (await source('romanised.tsv')).trimEnd().split('\n').map(row => row.split('\t'));
@@ -37,7 +46,7 @@ export async function loadSources(): Promise<Sources> {
       if (number !== String(i + 1) || !first || !second) throw new Error(`romanised.tsv: bad row ${i + 1}`);
       return [first, second];
     }),
-    otherVerse: (await source('other-verse.txt')).trimEnd().split('\n'),
+    otherVerse: parseVerse(await source('pmuni0016.html')),
   };
 }
 
@@ -79,25 +88,45 @@ function romanTypo(random: Random, text: string): string | undefined {
     : text.slice(0, i) + text[i + 1] + text[i] + text.slice(i + 2);
 }
 
-/** Builds every set. The same sources always give the same queries. */
-export function buildSets(manifest: EditionManifest, { romanised, otherVerse }: Sources): QuerySet[] {
+/** Builds every set. The same sources always give the same queries. `all` skips the sampling. */
+export function buildSets(manifest: EditionManifest, { romanised, otherVerse }: Sources, all = false): QuerySet[] {
   const lines = manifest.songs.flatMap((song, k) => song.lines.map(({ line_no, text }, j) => ({
     song: song.song_number, line: line_no, text, joined: compact(text),
     // A few romanised lines are damaged at the source (U+FFFD). They give no query.
     roman: romanised[k]![j]!.toLowerCase().replace(/\?$/, ''),
   })));
-  const romanLines = lines.filter(l => /^[a-z ]+$/.test(l.roman));
+  const spelled = lines.filter(l => /^[a-z ]+$/.test(l.roman));
+  const pairs = (test: (first: Line, second: Line) => boolean) => spelled.flatMap(first => {
+    const second = first.line === 1 && spelled.find(l => l.song === first.song && l.line === 2);
+    return second && test(first, second) ? [first, second] : [];
+  });
+  // Lines need the same break in both editions. Whole kurals only need the same words.
+  const romanLines = pairs((a, b) => sameWords(a.text, a.roman) && sameWords(b.text, b.roman));
+  const romanKurals = pairs((a, b) => sameWords(`${a.text} ${b.text}`, `${a.roman} ${b.roman}`));
+  type Line = (typeof lines)[number];
   const real = new Set(lines.flatMap(l => [l.text, l.roman]));
-  const where = (test: (l: (typeof lines)[number]) => boolean): Target[] =>
+  const where = (test: (l: Line) => boolean): Target[] =>
     lines.filter(test).map(({ song, line }) => ({ song, line }));
   // Some kurals share a line, so every line with the same words is a right answer.
   const sameText = (joined: string) => () => where(l => l.joined === joined);
-  const couplets = (field: 'text' | 'roman', from: typeof lines) => from.filter(l => l.line === 1).flatMap(first => {
+  // A phrase has to start where a word starts. Its spacing does not matter.
+  const starts = (field: 'text' | 'roman') => lines.map(l => {
+    const words = l[field].split(' ');
+    return { song: l.song, line: l.line, from: words.map((_, i) => words.slice(i).join('')) };
+  });
+  const phrases = { text: starts('text'), roman: starts('roman') };
+  const phrase = (field: 'text' | 'roman', query: string) => (): Target[] => {
+    const wanted = compact(query);
+    return phrases[field].filter(l => l.from.some(f => f.startsWith(wanted))).map(({ song, line }) => ({ song, line }));
+  };
+  const couplets = (field: 'text' | 'roman', from: Line[]) => from.filter(l => l.line === 1).flatMap(first => {
     const second = from.find(l => l.song === first.song && l.line === 2);
     return second ? [{ query: `${first[field]} ${second[field]}`, song: first.song, couplet: true }] : [];
   });
-  const typo = (query: string | undefined, l: (typeof lines)[number]): Draft[] =>
+  const typo = (query: string | undefined, l: Line): Draft[] =>
     query === undefined || real.has(query) ? [] : [{ query, song: l.song, accept: sameText(l.joined) }];
+
+  const absent = otherVerse.filter(verse => !lines.some(l => l.joined.includes(compact(verse)) || compact(verse).includes(l.joined)));
 
   const drafts: Record<SetName, (random: Random) => Draft[]> = {
     'tamil-line': () => lines.map(l => ({ query: l.text, song: l.song, accept: sameText(l.joined) })),
@@ -105,21 +134,21 @@ export function buildSets(manifest: EditionManifest, { romanised, otherVerse }: 
       const words = l.text.split(' ');
       const start = Math.floor(random() * (words.length - 1));
       const query = words.slice(start, start + 2).join(' ');
-      return query.length < 10 ? [] : [{ query, song: l.song, accept: () => where(x => x.joined.includes(compact(query))) }];
+      return query.length < 10 ? [] : [{ query, song: l.song, accept: phrase('text', query) }];
     }),
     'tamil-joined': () => lines.map(l => ({ query: l.joined, song: l.song, accept: sameText(l.joined) })),
     'tamil-typo': random => lines.flatMap(l => typo(tamilTypo(random, l.text), l)),
     'roman-line': () => romanLines.map(l => ({ query: l.roman, song: l.song, accept: sameText(l.joined) })),
-    'roman-opening': () => romanLines.filter(l => l.line === 1).flatMap(l => {
+    'roman-opening': () => romanKurals.filter(l => l.line === 1).flatMap(l => {
       const query = l.roman.split(' ').slice(0, 2).join(' ');
-      return query.length < 10 ? [] : [{ query, song: l.song, accept: () => where(x => compact(x.roman).includes(compact(query))) }];
+      return query.length < 10 ? [] : [{ query, song: l.song, accept: phrase('roman', query) }];
     }),
     'roman-typo': random => romanLines.flatMap(l => typo(romanTypo(random, l.roman), l)),
     'tamil-couplet': () => couplets('text', lines),
-    'roman-couplet': () => couplets('roman', romanLines),
-    'tamil-absent': () => otherVerse.map(query => ({ query })),
-    // Spelled with pg_tamil's own rules, which makes a wrong match as easy as possible for pg_tamil.
-    'roman-absent': () => otherVerse.map(text => {
+    'roman-couplet': () => couplets('roman', romanKurals),
+    'tamil-absent': () => absent.map(query => ({ query })),
+    // No independent romanisation exists for these lines, so pg_tamil's own rules spell them.
+    'roman-absent': () => absent.map(text => {
       const keys = lineKeys(text, RULES_VERSION);
       if (!keys.ok) throw new Error(`No keys for ${text}`);
       return { query: keys.value.roman_key };
@@ -130,7 +159,7 @@ export function buildSets(manifest: EditionManifest, { romanised, otherVerse }: 
     const random = mulberry32(n + 1);
     const seen = new Set<string>();
     const chosen = shuffled(random, drafts[set.name](random))
-      .filter(({ query }) => !seen.has(query) && seen.add(query)).slice(0, set.size);
+      .filter(({ query }) => !seen.has(query) && seen.add(query)).slice(0, all ? undefined : set.size);
     if (chosen.length < set.size) throw new Error(`${set.name}: only ${chosen.length} of ${set.size} queries`);
     const labels = chosen.map(({ query, song, accept = () => [], couplet }, i): Label => {
       const id = `${set.name}-${String(i + 1).padStart(3, '0')}`;

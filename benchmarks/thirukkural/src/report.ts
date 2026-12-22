@@ -2,6 +2,7 @@ import { renderComparison, strongestBaseline } from '@pg-tamil/harness/src/compa
 import { firstAcceptedRank, hitAt, negativeFalseConfidentRate, songHitAt } from '@pg-tamil/harness/src/metrics.ts';
 import { categorySection, pct, table } from '@pg-tamil/harness/src/report.ts';
 import { filterRun, type QueryOutcome, type RunResult } from '@pg-tamil/harness/src/run.ts';
+import type { Diagnosis } from './diagnose.ts';
 import type { QuerySet } from './queries.ts';
 
 /** Position of the right line, or of the right kural when the query is a whole kural. */
@@ -19,8 +20,25 @@ function percentile(sorted: readonly number[], p: number): string {
   return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)]!.toFixed(1);
 }
 
+/** What pg_tamil gave instead of the right answer in first place. */
+function found(o: QueryOutcome): string {
+  const rank = rankOf(o);
+  if (rank !== null) return ordinal(rank);
+  if (o.result.status !== 'ok') return 'no answer';
+  const right = new Set(o.label.accept.map(a => a.song_number));
+  return o.result.songs.some(s => right.has(s.song_number)) ? 'right kural, other line' : 'other kurals only';
+}
+
+function followUp({ missed, fetched, bothLines, respelled }: Diagnosis): string {
+  return table(['Whole kurals in Tanglish that pg_tamil did not put first', String(missed)], [
+    ['The right kural was among the lines it fetched', String(fetched)],
+    ['Each of the two lines finds the kural when searched alone', String(bothLines)],
+    ['Found after writing `i` as `y` where it stands for ய்', String(respelled)],
+  ]);
+}
+
 /** Output depends only on the arguments. Run D is pg_tamil; the others are baselines. */
-export function renderKural(sets: readonly QuerySet[], runs: readonly RunResult[], environment: unknown): string {
+export function renderKural(sets: readonly QuerySet[], runs: readonly RunResult[], environment: unknown, diagnosis?: Diagnosis): string {
   const part = (run: RunResult, set: QuerySet) => {
     const ids = new Set(set.labels.map(l => l.id));
     return filterRun(run, o => ids.has(o.label.id));
@@ -33,23 +51,28 @@ export function renderKural(sets: readonly QuerySet[], runs: readonly RunResult[
   const right = (k: number) => summary(positive, (run, set) => set.category === 'cross_line' ? songHitAt(run, k) : hitAt(run, k));
   const d = runs.find(r => r.system === 'D');
   const misses = (d?.outcomes ?? []).filter(o => o.label.category !== 'negative' && rankOf(o) !== 1).map(o => {
-    const rank = rankOf(o);
-    const wanted = o.label.accept_song?.song_number ?? o.label.accept.map(a => a.song_number).join(', ');
-    return [o.label.id, o.label.query, wanted, rank !== null ? ordinal(rank) : o.result.status === 'ok' ? 'other kurals only' : 'no answer'];
+    const wanted = o.label.accept_song?.song_number ?? [...new Set(o.label.accept.map(a => a.song_number))].join(', ');
+    return [o.label.id, o.label.query, wanted, found(o)];
   });
+  const wrong = (d?.outcomes ?? []).filter(o => o.label.category === 'negative' && o.result.status === 'ok')
+    .map(o => [o.label.id, o.label.query, o.result.lines[0] ? `${o.result.lines[0].song_number}, line ${o.result.lines[0].line_no}` : `${o.result.songs[0]!.song_number}`]);
   const baselines = runs.filter(r => r.system !== 'D');
   return [
-    '## Right answer first', right(1),
+    '## Right answer first',
+    'For a whole kural, the right answer is its number. For every other query it is the line itself.', right(1),
     '## Right answer in the top five', right(5),
     '## Wrong answer to a line that is not there', 'Lower is better.', summary(sets.filter(isAbsent), negativeFalseConfidentRate),
-    '## Time per search', table(['Run', 'p50 ms', 'p95 ms'], runs.map(r => {
+    '## Time per search',
+    'One search at a time, all sets together, after 120 untimed warm-up queries spread over the sets. The runs follow each other, so small differences mean little.', table(['Run', 'p50 ms', 'p95 ms'], runs.map(r => {
       const ms = r.outcomes.map(o => o.ms).sort((a, b) => a - b);
       return [r.system, percentile(ms, 0.5), percentile(ms, 0.95)];
     })),
     '## Every miss of pg_tamil',
     misses.length ? table(['Id', 'Query', 'Right kural', 'Found'], misses) : 'None.',
+    ...(wrong.length ? ['## Every wrong answer of pg_tamil to an absent line', table(['Id', 'Query', 'Kural given'], wrong)] : []),
+    ...(diagnosis ? ['## Follow-up', followUp(diagnosis)] : []),
     '## Details',
-    'Intervals are 95%. "Song" means a whole kural here. Hit rates use Wilson intervals. MRR, recall and differences resample kurals.',
+    'Intervals are 95%. "Song" means a whole kural here. Hit rates use Wilson intervals. MRR, recall and differences resample kurals. "Cross-line Hit@5" also needs both lines of the kural listed as support. The strongest baseline is the best of A to C on the first metric shown, picked after the run.',
     ...sets.flatMap(set => {
       const parts = runs.map(r => part(r, set));
       const own = parts.find(r => r.system === 'D');

@@ -45,6 +45,22 @@ test('counts confident answers to absent lines', () => {
   expect(row('Wrong answer to a line that is not there', 'Tamil, a line of another work')).toMatch(/\| 1 \| 100\.0% \| \*\*0\.0%\*\* \|$/);
 });
 
+test('lists confident answers of pg_tamil to absent lines', () => {
+  expect(report).not.toContain('## Every wrong answer');
+  const bad = renderKural(sets, [run('D', [['1'], ['2'], ['3'], ['8']])], {});
+  expect(bad).toContain('| n1 | n1 | 8, line 1 |');
+});
+
+test('tells the right kural with another line from an unrelated kural', () => {
+  const only = [set('tamil-line', ['1', '4'].map((song, i) => label(`w${i + 1}`, { accept: [{ song_number: song, line_no: 2, spans: [] }] })))];
+  const outcomes = only[0]!.labels.map(l => ({ label: l, ms: 1, result: {
+    status: 'ok' as const, candidates: [], lines: [at('1')], songs: [{ song_number: '1', supporting_lines: [1], score: 1 }],
+  } }));
+  const misses = renderKural(only, [{ system: 'D', outcomes }], {}).split('## Every miss of pg_tamil')[1]!;
+  expect(misses).toContain('| w1 | w1 | 1 | right kural, other line |');
+  expect(misses).toContain('| w2 | w2 | 4 | other kurals only |');
+});
+
 test('lists every query pg_tamil did not put first', () => {
   const misses = report.split('## Every miss of pg_tamil')[1]!;
   expect(misses).toContain('| l2 | l2 | 2 | 2nd |');

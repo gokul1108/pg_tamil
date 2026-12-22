@@ -22,8 +22,17 @@ impl From<AnalysisError> for SqlError {
     }
 }
 
+/// The longest message in bytes. serde quotes names and values of the input,
+/// which can be very large, and errors end up in the server log.
+const MAX_MESSAGE: usize = 300;
+
 pub fn invalid(message: impl Into<String>) -> SqlError {
-    SqlError::InvalidInput(message.into())
+    let mut message = message.into();
+    if message.len() > MAX_MESSAGE {
+        message.truncate(message.floor_char_boundary(MAX_MESSAGE));
+        message.push('…');
+    }
+    SqlError::InvalidInput(message)
 }
 
 /// Returns the value, or raises `<Code>: <text>` with the C12 error object as
@@ -61,8 +70,6 @@ pub fn profile(name: &str) -> Result<(), SqlError> {
     if name == "literature" {
         Ok(())
     } else {
-        Err(invalid(format!(
-            "unknown profile {name:?}; use \"literature\""
-        )))
+        Err(invalid("unknown profile; use \"literature\""))
     }
 }

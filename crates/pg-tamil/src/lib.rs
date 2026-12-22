@@ -923,6 +923,33 @@ mod tests {
             Spi::get_one::<i32>("SELECT tamil_length(repeat('a', 1048576))"),
             Ok(Some(1_048_576))
         );
+        // An unknown profile is not repeated in the error, whatever its size.
+        for call in [
+            "tamil_search_keys('a', p, 1)",
+            "tamil_candidates('a', p, 1)",
+            "tamil_explain_match('a', 'a', p, 1)",
+        ] {
+            let (state, message, detail) = error_of(&format!(
+                "SELECT {call} FROM (SELECT repeat('p', 1048577) AS p) x"
+            ));
+            assert_eq!(state, "22023", "{call}");
+            assert_eq!(message, "InvalidInput: unknown profile; use \"literature\"");
+            assert!(detail.len() < 200, "{call}");
+        }
+        // Neither is a name or value that serde complains about.
+        for sql in [
+            "SELECT tamil_plan_query('a', 1, jsonb_build_object(repeat('k', 1048577), 1))",
+            "SELECT tamil_plan_query('a', 1, jsonb_build_object('song_count', repeat('v', 1048577), 'terms', '[]'::jsonb))",
+        ] {
+            let (state, message, detail) = error_of(sql);
+            assert_eq!(state, "22023");
+            assert!(message.starts_with("InvalidInput: invalid stats: "));
+            assert!(
+                message.len() < 1000 && detail.len() < 1000,
+                "{}",
+                message.len()
+            );
+        }
         // C15 returns at most 2,500 candidates. C1 keeps terms up to 512 bytes.
         let many = |n: usize| {
             format!(

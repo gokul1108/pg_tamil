@@ -123,6 +123,37 @@ jobs:
       # Compare native and WASM output for Unicode, keys, queries and ranking.
       - run: bindings/wasm/scripts/parity.sh
 
+  pgrx:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ["16", "17", "18"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      # The same image as scripts/pgrx.sh uses locally.
+      - name: Build the toolchain image
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/pgrx
+          build-args: PG_MAJOR=${{ matrix.pg }}
+          tags: pg-tamil-pgrx:${{ matrix.pg }}
+          load: true
+          cache-from: type=gha,scope=pgrx-${{ matrix.pg }}
+          cache-to: type=gha,mode=max,scope=pgrx-${{ matrix.pg }}
+      - name: Lint
+        run: >-
+          scripts/pgrx.sh ${{ matrix.pg }} bash -c
+          'cargo fmt --check && cargo clippy --locked --all-targets
+          --no-default-features --features "pg${{ matrix.pg }} pg_test" -- -D warnings'
+        env:
+          PGRX_SKIP_BUILD: "1"
+      - name: cargo pgrx test
+        run: scripts/pgrx.sh ${{ matrix.pg }}
+        env:
+          PGRX_SKIP_BUILD: "1"
+
   e2e:
     runs-on: ubuntu-latest
     steps:

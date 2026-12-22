@@ -1,11 +1,14 @@
-# Toolchain for the pg_tamil extension (T6.1, T6.2): pinned Rust, pinned
-# cargo-pgrx, and one PostgreSQL major from PGDG with its server headers.
+# Two images for the pg_tamil extension. The build context is the repository
+# root, filtered by Dockerfile.dockerignore.
 #
-#   docker build --build-arg PG_MAJOR=17 -t pg-tamil-pgrx:17 docker/pgrx
+#   toolchain  pinned Rust, pinned cargo-pgrx and one PostgreSQL major with its
+#              headers. scripts/pgrx.sh mounts the sources into it (T6.1, T6.2).
+#   server     the official postgres image with the extension installed (T6.3, T8.2).
 #
-# The build context is this directory only. Sources are mounted at run time;
-# see scripts/pgrx.sh.
-FROM rust:1.98.1-trixie
+#   docker build -f docker/pgrx/Dockerfile --target server --build-arg PG_MAJOR=17 .
+ARG PG_MAJOR=17
+
+FROM rust:1.98.1-trixie AS toolchain
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -19,7 +22,7 @@ RUN rustup component add rustfmt clippy
 # newest release that the pinned Rust can build.
 RUN cargo install --locked cargo-pgrx --version 0.19.5 --root /usr/local
 
-ARG PG_MAJOR=17
+ARG PG_MAJOR
 # Do not let the package create a cluster: pgrx makes its own.
 RUN mkdir -p /etc/postgresql-common \
  && echo 'create_main_cluster = false' > /etc/postgresql-common/createcluster.conf \
@@ -42,3 +45,12 @@ USER pgrx
 ENV USER=pgrx PG_MAJOR=${PG_MAJOR} CARGO_TARGET_DIR=/target RUSTUP_TOOLCHAIN=1.98.1
 RUN cargo pgrx init "--pg${PG_MAJOR}=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_config"
 WORKDIR /work/crates/pg-tamil
+
+FROM toolchain AS package
+COPY --chown=pgrx . /work
+RUN cargo pgrx package --cargo=--locked --no-default-features --features "pg${PG_MAJOR}" \
+      --pg-config "/usr/lib/postgresql/${PG_MAJOR}/bin/pg_config" --out-dir /work/out
+
+# Both images are Debian trixie, so the library links against the same glibc.
+FROM postgres:${PG_MAJOR} AS server
+COPY --from=package /work/out/usr/ /usr/

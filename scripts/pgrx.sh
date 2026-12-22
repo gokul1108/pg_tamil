@@ -16,7 +16,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 image=pg-tamil-pgrx:$major
 if [ -z "${PGRX_SKIP_BUILD:-}" ]; then
-  docker build --quiet --build-arg "PG_MAJOR=$major" -t "$image" docker/pgrx >/dev/null
+  docker build --quiet -f docker/pgrx/Dockerfile --target toolchain \
+    --build-arg "PG_MAJOR=$major" -t "$image" . >/dev/null
 fi
 
 features=(--no-default-features --features "pg$major")

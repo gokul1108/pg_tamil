@@ -20,7 +20,8 @@ docker compose -f docker/example/compose.yml up --build
 ```
 
 Open <http://localhost:3000> and search for `muthai tharu pathi`. The first build takes several
-minutes. If port 3000 is taken, put `APP_PORT=3400` in front of the command.
+minutes. If port 3000 is taken, put `APP_PORT=3400` in front of the command. The passwords in the
+example are public, so use it only on your own machine.
 
 **Guides:** [English](docs/en/README.md) · [தமிழ்](docs/ta/README.md) (draft)
 

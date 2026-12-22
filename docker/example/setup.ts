@@ -14,16 +14,15 @@ const env = (name: string) => {
 };
 
 const sample = await parseManifest(fileURLToPath(new URL('../../fixtures/editions/sample', import.meta.url)));
-const imported = await withClient(env('DATABASE_URL_OWNER'), async c => {
+await withClient(env('DATABASE_URL_OWNER'), async c => {
   await migrate(c);
   await c.query('CREATE EXTENSION IF NOT EXISTS pg_tamil');
   for (const [role, password] of [['tamil_reader', env('READER_PASSWORD')], ['tamil_writer', env('WRITER_PASSWORD')]] as const) {
     await c.query(`ALTER ROLE ${role} LOGIN PASSWORD ${pg.escapeLiteral(password)}`);
   }
-  return (await c.query('SELECT 1 FROM editions WHERE code = $1 AND revision = $2', [sample.code, sample.revision])).rowCount;
 });
-if (!imported) {
-  const writer = getPool('writer');
-  try { await importEditionWithKeys(writer, sample); } finally { await writer.end(); }
-}
+// Importing the same edition again changes nothing, and completes an import
+// that stopped before its statistics were built.
+const writer = getPool('writer');
+try { await importEditionWithKeys(writer, sample); } finally { await writer.end(); }
 console.log(`Ready: edition ${sample.code}, revision ${sample.revision}.`);

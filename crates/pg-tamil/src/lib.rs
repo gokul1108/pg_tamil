@@ -196,31 +196,42 @@ fn tamil_plan_query(query: &str, version: i32, stats: JsonB) -> JsonB {
 const MAX_QUERY_SCALARS: usize = 200;
 const MAX_LINE_BYTES: usize = 4096;
 const MAX_VARIANTS: usize = 8;
-const MAX_PLAN_TEXT: usize = 4096;
+/// Text in one variant, or in any other field of a plan, all strings added up.
+const MAX_PLAN_TEXT: usize = 8192;
 /// No C5 to C7 key is more than four times as long as its line.
 const MAX_KEY_BYTES: usize = 4 * MAX_LINE_BYTES;
 
-/// Whether every array in `v` has at most one item per query character, and
-/// every string is no longer than a plan can hold.
-fn plan_part_is_bounded(v: &Value) -> bool {
+/// The bytes of every string in `v`, or `None` if an array has more items
+/// than a query has characters.
+fn text_bytes(v: &Value) -> Option<usize> {
     match v {
-        Value::String(s) => s.len() <= MAX_PLAN_TEXT,
-        Value::Array(items) => {
-            items.len() <= MAX_QUERY_SCALARS && items.iter().all(plan_part_is_bounded)
+        Value::String(s) => Some(s.len()),
+        Value::Array(items) if items.len() > MAX_QUERY_SCALARS => None,
+        Value::Array(items) => items.iter().map(text_bytes).sum(),
+        Value::Object(fields) => fields.values().map(text_bytes).sum(),
+        _ => Some(0),
+    }
+}
+
+/// `original` is not checked here, because the planner keeps it untrimmed.
+fn plan_field_is_bounded(name: &str, v: &Value) -> bool {
+    let fits = |part| text_bytes(part).is_some_and(|n| n <= MAX_PLAN_TEXT);
+    match (name, v) {
+        ("original", _) => true,
+        ("compact_patterns" | "skeleton_variants", Value::Array(variants)) => {
+            variants.len() <= MAX_VARIANTS && variants.iter().all(fits)
         }
-        Value::Object(fields) => fields.values().all(plan_part_is_bounded),
-        _ => true,
+        _ => fits(v),
     }
 }
 
 fn parse_plan(plan: Value) -> Result<QueryPlan, SqlError> {
     let plan = object(plan, "plan")?;
-    // `original` is untrimmed, so only its trimmed length is limited.
     let bounded = plan
         .as_object()
         .into_iter()
         .flatten()
-        .all(|(name, v)| name == "original" || plan_part_is_bounded(v));
+        .all(|(name, v)| plan_field_is_bounded(name, v));
     let plan: QueryPlan =
         serde_json::from_value(plan).map_err(|e| invalid(format!("invalid plan: {e}")))?;
     RulesVersion::try_from(plan.rules_version)?;
@@ -228,10 +239,7 @@ fn parse_plan(plan: Value) -> Result<QueryPlan, SqlError> {
     if scalars > MAX_QUERY_SCALARS {
         return Err(AnalysisError::QueryTooLong { scalars }.into());
     }
-    if !bounded
-        || plan.compact_patterns.len() > MAX_VARIANTS
-        || plan.skeleton_variants.len() > MAX_VARIANTS
-    {
+    if !bounded {
         return Err(invalid("plan is larger than any query can produce"));
     }
     // C12: token spans must index `original`.
@@ -691,11 +699,29 @@ mod tests {
                 "/fragments",
                 Value::Array(vec![c18_plan()["fragments"][0].clone(); 201]),
             ),
-            with("/fragments/0/skeleton", "a".repeat(4097).into()),
+            with("/fragments/0/skeleton", "a".repeat(8192).into()),
+            with("/skeleton_variants/0/tokens", {
+                let mut token = c18_plan()["skeleton_variants"][0]["tokens"][0].clone();
+                token["skeleton"] = "a".repeat(100).into();
+                Value::Array(vec![token; 100])
+            }),
         ] {
             let (state, message, _) = error_of(&format!("SELECT {}", rank_sql(&plan, &json!([]))));
             assert_eq!(state, "22023");
             assert!(message.starts_with("InvalidInput: "), "{message}");
+        }
+        // The largest plans that real queries give are accepted.
+        for query in ["க்ஷ", "ஸ்ரீ ", "க1", "கொ", "oa", "aiu ", "ஔ ", "ǰa1"]
+        {
+            let query: String = query.chars().cycle().take(200).collect();
+            assert_eq!(
+                Spi::get_one_with_args::<bool>(
+                    "SELECT tamil_rank(tamil_plan_query($1, 1, '{\"song_count\":0,\"terms\":[]}'), '[]') IS NOT NULL",
+                    &[query.as_str().into()],
+                ),
+                Ok(Some(true)),
+                "{query}"
+            );
         }
         let long = with("/original", format!("{:201}|", "muthai tharu pathi").into());
         let (_, _, detail) = error_of(&format!("SELECT {}", rank_sql(&long, &json!([]))));
@@ -714,14 +740,25 @@ mod tests {
     }
 
     // A pending cancel or statement_timeout must stop a ranking between
-    // candidates. Calling the function directly leaves no other place to stop.
-    #[pg_test(error = "canceling statement due to user request")]
+    // candidates. PostgreSQL would also notice it after the function returns,
+    // so the error has to be caught around the call itself.
+    #[pg_test]
     fn tamil_rank_can_be_cancelled() {
         unsafe {
             pg_sys::QueryCancelPending = 1;
             pg_sys::InterruptPending = 1;
         }
-        crate::tamil_rank(JsonB(c18_plan()), JsonB(json!([c18_candidate()])));
+        let stopped = PgTryBuilder::new(|| {
+            crate::tamil_rank(JsonB(c18_plan()), JsonB(json!([c18_candidate()])));
+            false
+        })
+        .catch_when(PgSqlErrorCode::ERRCODE_QUERY_CANCELED, |_| true)
+        .execute();
+        unsafe {
+            pg_sys::QueryCancelPending = 0;
+            pg_sys::InterruptPending = 0;
+        }
+        assert!(stopped);
     }
 
     // Overlapping spans (CR-9) walk backwards. Order must not matter.

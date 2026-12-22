@@ -239,6 +239,47 @@ fn cross_line(
     Some(song)
 }
 
+/// The best pair of consecutive lines that a misspelled Latin query runs
+/// across. `lines` holds one song in line order.
+fn approximate_crossing(
+    plan: &QueryPlan,
+    words: &approx::Words,
+    lines: &[&Candidate],
+    poll: &mut dyn FnMut(),
+) -> Option<RankedSong> {
+    let follows = |a: &Candidate, b: &Candidate| {
+        a.source_revision == b.source_revision && a.line_no.checked_add(1) == Some(b.line_no)
+    };
+    let mut best: Option<(u16, &[&Candidate])> = None;
+    // The second line of one pair is often the first line of the next.
+    let mut previous = None;
+    for pair in lines.windows(2) {
+        poll();
+        let (a, b) = (pair[0], pair[1]);
+        if !follows(a, b) {
+            previous = None;
+            continue;
+        }
+        let first = previous.unwrap_or_else(|| words.sides(&a.keys.roman_skeleton));
+        let second = words.sides(&b.keys.roman_skeleton);
+        if let Some(score) = approx::crossing(plan, &first, &second)
+            && best.is_none_or(|(top, _)| score > top)
+        {
+            best = Some((score, pair));
+        }
+        previous = Some(second);
+    }
+    let (score, pair) = best?;
+    Some(RankedSong {
+        song_id: pair[0].song_id,
+        song_number: pair[0].song_number.clone(),
+        score,
+        match_kind: MatchKind::CrossLine,
+        supporting_line_ids: pair.iter().map(|c| c.line_id).collect(),
+        supporting_line_nos: pair.iter().map(|c| c.line_no).collect(),
+    })
+}
+
 fn append_support(song: &mut RankedSong, id: i64, no: i32) {
     if !song.supporting_line_ids.contains(&id) {
         song.supporting_line_ids.push(id);
@@ -267,18 +308,30 @@ fn songs(
         song.supporting_line_nos.push(r.line_no);
     }
     if !plan.fragments.is_empty() {
+        let words = approx::Words::of(plan);
         let mut groups = BTreeMap::new();
-        for c in candidates.iter().filter(|c| c.branch == Branch::D) {
+        for c in candidates
+            .iter()
+            .filter(|c| c.branch == Branch::D || words.is_some())
+        {
             groups.entry(c.song_id).or_insert_with(Vec::new).push(c);
         }
         for (id, mut lines) in groups {
             lines.sort_by_key(|c| c.line_no);
-            let Some(cross) = cross_line(plan, &lines, poll) else {
+            let exact: Vec<_> = lines
+                .iter()
+                .copied()
+                .filter(|c| c.branch == Branch::D)
+                .collect();
+            let accepted = |song: &RankedSong| song.score >= plan.accept_threshold;
+            let cross = cross_line(plan, &exact, poll).filter(accepted).or_else(|| {
+                // Several branches can fetch one line.
+                lines.dedup_by_key(|c| c.line_id);
+                approximate_crossing(plan, words.as_ref()?, &lines, poll).filter(accepted)
+            });
+            let Some(cross) = cross else {
                 continue;
             };
-            if cross.score < plan.accept_threshold {
-                continue;
-            }
             if let Some(song) = songs.get_mut(&id) {
                 if cross.score > song.score {
                     song.score = cross.score;

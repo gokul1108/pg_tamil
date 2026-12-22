@@ -8,7 +8,7 @@ const manifest = await loadKural();
 const line = (kural: number, no: number) => manifest.songs[kural - 1]!.lines[no - 1]!.text;
 const sources = await loadSources();
 const sets = buildSets(manifest, sources);
-const pool = buildSets(manifest, sources, true);
+const pool = buildSets(manifest, sources, { all: true });
 const from = (all: typeof sets, name: SetName) => all.find(s => s.name === name)!.labels;
 const answers = (l: (typeof sets)[number]['labels'][number]) => l.accept.map(a => `${a.song_number}/${a.line_no}`);
 
@@ -50,6 +50,16 @@ describe('the query sets', () => {
 
   test('are the same on every run', () => {
     expect(buildSets(manifest, sources)).toEqual(sets);
+  });
+
+  test('never repeat a query of an earlier round', () => {
+    const second = buildSets(manifest, sources, { round: 2 });
+    for (const [i, { labels }] of second.entries()) {
+      const first = new Set(sets[i]!.labels.map(l => l.query));
+      expect(labels).toHaveLength(SETS[i]!.size);
+      expect(labels.filter(l => first.has(l.query))).toEqual([]);
+    }
+    expect(() => buildSets(manifest, sources, { round: 7 })).toThrow('queries left in round 7');
   });
 
   test('claim no review', () => {

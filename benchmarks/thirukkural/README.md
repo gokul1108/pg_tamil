@@ -8,26 +8,25 @@ export DATABASE_URL=postgres://pgtamil:pgtamil@localhost:54317/pgtamil # local t
 pnpm bench:kural --out tmp/kural.md
 ```
 
-It takes about a minute. With `PG_TAMIL_PGRX_URL` set ([how](../../docs/en/benchmarks.md)) it also compares the PostgreSQL extension with the application, which adds about 40 seconds.
+It takes about a minute and a half. `--round 2` uses new queries, and no set repeats a query of an earlier round. With `PG_TAMIL_PGRX_URL` set ([how](../../docs/en/benchmarks.md)) it also compares the PostgreSQL extension with the application, which adds about 40 seconds.
 
 ## Result on 22 December 2026
 
-From the [full report](reports/2026-12-22.md):
+Round 1 found a weak point: pg_tamil gave no confident answer to 47 of 200 whole kurals in Tanglish. Ranking was then changed ([CR-15](../../specs/changes.md)), and round 2 measured the old and the new version on new queries.
 
-| Query | Queries | Right answer first |
-|---|---:|---:|
-| Tamil: full lines, two words, no spaces, or one confused letter | 800 | 99.0% to 100% |
-| Tamil: the whole kural | 200 | 100% |
-| Tanglish: one line | 400 | 98.5% |
-| Tanglish: the first two words | 200 | 99.0% |
-| Tanglish: one line with a typing mistake | 200 | 94.5% |
-| **Tanglish: the whole kural** | 200 | **76.5%** |
+| Query | Queries | [Before](reports/2026-12-22-round-2-before-cr15.md) | [After](reports/2026-12-22-round-2.md) |
+|---|---:|---:|---:|
+| Tamil: full lines, two words, no spaces, or one confused letter | 800 | 100% | 100% |
+| Tamil: the whole kural | 200 | 100% | 100% |
+| Tanglish: one line | 400 | 99.8% | 99.8% |
+| Tanglish: the first two words | 200 | 98.0% | 98.0% |
+| Tanglish: one line with a typing mistake | 200 | 96.5% | 96.5% |
+| **Tanglish: the whole kural** | 200 | 77.0% | **99.0%** |
+| **Tanglish: the whole kural with two typing mistakes** | 200 | 6.5% | **96.0%** |
 
-For 400 lines of another work, pg_tamil gave 2 confident answers. Both are wrong, and both are for Tanglish queries.
+The figures are right answers in first place. For 600 queries from another work, both versions gave the same 2 confident answers, which are wrong. The time per search did not change measurably. After the change the extension gave the same response as the application for all 2,800 queries.
 
-**The weak point is a whole kural in Tanglish.** pg_tamil gave no confident answer for 47 of 200. The report's follow-up shows that the right kural was among the fetched lines all 47 times, and that for 44 of them each line finds the kural when searched alone. Writing `i` as `y` where it stands for ய் (`poiyaamai` to `poyyaamai`) recovers 13. pg_tamil has not been changed in response. Tuning on these queries would stop them from being a fair test.
-
-The extension gave the same response as the application for all 2,400 queries.
+The [round 1 report](reports/2026-12-22.md) is from before the change. Its queries were used to develop it, so they are no longer a fair test of whole kurals. The two sets with two typing mistakes and with two lines of the other work were added for round 2.
 
 ## What it does not show
 

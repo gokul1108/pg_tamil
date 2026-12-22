@@ -1,4 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -11,6 +12,8 @@ import { loadKural } from './kural.ts';
 import { buildSets, loadSources } from './queries.ts';
 import { rankOf, renderKural } from './report.ts';
 
+const WASM = new URL('../../../bindings/wasm/pkg/pg_tamil_wasm_bg.wasm', import.meta.url);
+
 const INTRO = `# Thirukkural benchmark
 
 Runs A to D search the 1,330 kurals of Project Madurai's page for queries that a script built. See [how it works](../README.md).
@@ -20,11 +23,11 @@ Runs A to D search the 1,330 kurals of Project Madurai's page for queries that a
 
 **These are not queries typed by readers.** The figures do not count towards gate G4.`;
 
-/** pnpm bench:kural --out <new.md> */
-export async function benchKural(out: string): Promise<void> {
+/** pnpm bench:kural [--round <n>] --out <new.md> */
+export async function benchKural(out: string, round = 1): Promise<void> {
   const manifest = await loadKural();
   const sources = await loadSources();
-  const sets = buildSets(manifest, sources);
+  const sets = buildSets(manifest, sources, { round });
   const labels = sets.flatMap(s => s.labels);
   const report = await withEdition(manifest, RUNS, async ({ systems, pool }) => {
     const { rows } = await pool.query<{ server_version: string }>('SHOW server_version');
@@ -34,11 +37,13 @@ export async function benchKural(out: string): Promise<void> {
       await runSystem(system, labels.filter((_, i) => i % 20 === 0));
       runs.push(await runSystem(system, labels));
     }
-    const missed = runs.at(-1)!.outcomes.filter(o => o.label.id.startsWith('roman-couplet') && rankOf(o) !== 1);
+    const missed = runs.at(-1)!.outcomes.filter(o => /^roman-couplet-\d/.test(o.label.id) && rankOf(o) !== 1);
     const diagnosis = await diagnose(systems.at(-1)!, missed, kural => sources.romanised[Number(kural) - 1]!.map(l => l.toLowerCase()));
     return renderKural(sets, runs, {
-      postgres: rows[0]!.server_version, node: process.version, cpu: cpus()[0]?.model ?? 'unknown',
+      round, postgres: rows[0]!.server_version, node: process.version, cpu: cpus()[0]?.model ?? 'unknown',
       source_sha256: manifest.manifest_sha256, queries_sha256: sha256(labels), bundle_sha256: BUNDLE_SHA256,
+      // The bundle holds the rules only, so this tells two versions of the core apart.
+      wasm_sha256: createHash('sha256').update(await readFile(WASM)).digest('hex'),
     }, diagnosis);
   });
   const server = process.env.PG_TAMIL_PGRX_URL;
@@ -52,9 +57,10 @@ export async function benchKural(out: string): Promise<void> {
 
 if (import.meta.main) {
   try {
-    const { values } = parseArgs({ options: { out: { type: 'string' } } });
-    if (!values.out) throw new Error('Usage: pnpm bench:kural --out <new.md>');
-    await benchKural(values.out);
+    const { values } = parseArgs({ options: { out: { type: 'string' }, round: { type: 'string', default: '1' } } });
+    const round = Number(values.round);
+    if (!values.out || !Number.isInteger(round) || round < 1) throw new Error('Usage: pnpm bench:kural [--round <n>] --out <new.md>');
+    await benchKural(values.out, round);
   } catch (error) {
     console.error((error as Error).message);
     process.exitCode = 1;

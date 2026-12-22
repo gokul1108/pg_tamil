@@ -436,6 +436,125 @@ fn highlights(line: &str, hits: &[Range<usize>], version: RulesVersion) -> Vec<B
     spans
 }
 
+/// Query words matched on one side of a crossing.
+#[derive(Clone, Copy, Default)]
+struct Side {
+    /// Weight of all words, of the matched ones, and the matched weight
+    /// after charging inexact words a quarter.
+    total: u64,
+    matched: u64,
+    strength: u64,
+    words: usize,
+    anchored: bool,
+    /// Some matched word is not ubiquitous.
+    distinctive: bool,
+}
+
+impl Side {
+    fn stands_alone(self) -> bool {
+        self.words >= 2 && self.anchored && self.matched * 10_000 >= self.total * 6000
+    }
+}
+
+/// The literal words of a Latin query, for [`crossing`].
+pub(crate) struct Words(Vec<Word>);
+
+struct Word {
+    skeleton: Vec<u8>,
+    reversed: Vec<u8>,
+    weight: u64,
+    ubiquitous: bool,
+}
+
+/// One line as the first and as the second line of a crossing. Entry `k` of
+/// `before` covers the first `k` words, matched forwards from the start of
+/// the line. Entry `k` of `after` covers the last `k`, matched backwards from
+/// its end. Both are computed once, whatever the number of splits.
+pub(crate) struct Sides {
+    before: Vec<Side>,
+    after: Vec<Side>,
+}
+
+impl Words {
+    pub(crate) fn of(plan: &QueryPlan) -> Option<Self> {
+        let literal = plan.skeleton_variants.first().filter(|v| v.cost == 0)?;
+        if !plan.fuzzy_enabled || literal.tokens.iter().any(|t| t.compact.is_some()) {
+            return None;
+        }
+        let words = literal.tokens.iter().filter(|t| !t.skeleton.is_empty());
+        let words = words
+            .map(|t| {
+                let fragments = plan.fragments.get(t.source_tokens.clone())?;
+                Some(Word {
+                    skeleton: t.skeleton.clone().into_bytes(),
+                    reversed: t.skeleton.bytes().rev().collect(),
+                    weight: fragments.iter().map(|f| u64::from(f.idf_bp)).max()?,
+                    ubiquitous: fragments.iter().all(|f| f.ubiquitous),
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (words.len() >= 4).then_some(Self(words))
+    }
+
+    pub(crate) fn sides(&self, skeleton: &str) -> Sides {
+        let text = skeleton.as_bytes();
+        let reversed: Vec<u8> = text.iter().rev().copied().collect();
+        let unused = vec![false; text.len()];
+        let follow = |words: &mut dyn Iterator<Item = (&Word, &Vec<u8>)>, text: &[u8]| {
+            let mut cursor = 0;
+            let mut sides = vec![Side::default()];
+            let mut side = Side::default();
+            for (word, pattern) in words {
+                side.total += word.weight;
+                if let Some(hit) = find(pattern, text, &unused, cursor) {
+                    let exact = text[hit.clone()] == **pattern;
+                    side.matched += word.weight;
+                    side.strength += if exact {
+                        word.weight
+                    } else {
+                        word.weight * 3 / 4
+                    };
+                    side.words += usize::from(pattern.len() >= 3);
+                    side.anchored |= exact && pattern.len() >= 4;
+                    side.distinctive |= !word.ubiquitous;
+                    cursor = hit.end;
+                }
+                sides.push(side);
+            }
+            sides
+        };
+        Sides {
+            before: follow(&mut self.0.iter().map(|w| (w, &w.skeleton)), text),
+            after: follow(
+                &mut self.0.iter().rev().map(|w| (w, &w.reversed)),
+                &reversed,
+            ),
+        }
+    }
+}
+
+/// C10 approximate crossing (CR-15): the query runs from line `a` into line
+/// `b`, with small spelling differences. Each line needs evidence of its own.
+pub(crate) fn crossing(plan: &QueryPlan, a: &Sides, b: &Sides) -> Option<u16> {
+    let n = a.before.len() - 1;
+    (2..=n - 2)
+        .filter_map(|k| {
+            let (left, right) = (a.before[k], b.after[n - k]);
+            let total = left.total + right.total;
+            if !left.stands_alone() || !right.stands_alone() || total == 0 {
+                return None;
+            }
+            let strength = (left.strength + right.strength) * 10_000 / total;
+            let score = u16::try_from(5000 + strength * 999 / 10_000).ok()?;
+            (strength >= 7000).then_some(if left.distinctive || right.distinctive {
+                score
+            } else {
+                score.min(plan.accept_threshold.saturating_sub(1))
+            })
+        })
+        .max()
+}
+
 pub(crate) struct Approx<'a> {
     pub score: u16,
     pub spans: Vec<ByteSpan>,

@@ -353,7 +353,7 @@ The owner asked for a benchmark on Project Madurai's Thirukkural. It is an extra
 
 - **Text.** The limit of two real lines per song protects the Thiruppugazh edition until H0. It does not apply here, because the texts are published for distribution. Project Madurai asks to be contacted before online distribution, which is still open.
 - **Labels.** A script builds the queries, so every label stays `proposed` with no votes. They never enter `benchmarks/thiruppugazh/labels`, and the evaluation loader would refuse them.
-- **Finding.** A whole kural in Tanglish is answered in 153 of 200 cases. In the other 47 the right kural was among the candidates and there was no confident answer. No rule was changed. A fix needs its own change request, and then a new set of queries to measure it.
+- **Finding.** A whole kural in Tanglish was answered in 153 of 200 cases. In the other 47 the right kural was among the candidates and there was no confident answer. CR-15 fixes this.
 - **CI** now also runs on pushes to `phase6/**`.
 
 **Review.** GPT 6.3 Astra (high) reviewed the benchmark once and asked for changes: four important and five minor. All nine are fixed. There was no second round. The figures above come from the run after the fixes.
@@ -362,3 +362,23 @@ The owner asked for a benchmark on Project Madurai's Thirukkural. It is an extra
 - The list of misses called a right kural with another line an unrelated one.
 - The follow-up figures and the extension check came from scripts that were not in the repository. The command now produces them.
 - The Nālaṭiyār lines were an edited extract without credit. The unchanged page is now included and credited, and the audit row is open.
+
+## CR-15 · Misspelled Latin queries across two lines
+
+- **Requested by the owner** on 22 December 2026, after the Thirukkural benchmark. A Latin query that runs from one line into the next was accepted only if every word matched exactly. One different spelling, or one word of fewer than three letters, rejected it.
+- **Contract diff.** C10 adds the *approximate crossing*. It uses lines that were already fetched, needs evidence on both of two consecutive lines, and scores 5699 to 5999, always below an exact crossing. No change to C15, schema, stored keys, rules bundle, thresholds or response shapes. Queries with a Tamil word are not affected.
+- **Affected tasks.** T4.3 (ranking), T6.1 and T6.3 (the extension uses the same core). Fixtures `rank-047` to `rank-049` are computed by hand from the contract.
+- **How it was tuned.** On round 1 of the Thirukkural benchmark and half of a set of generated cases. The other half and round 2 were kept apart. After the held-out half had been counted once, the second line was changed to be matched backwards. That limits the work per line and was not a response to any held-out case. All cases were then run again.
+
+| Generated cases, right song first | Before | After |
+|---|---:|---:|
+| Whole kurals, held out | 867 / 1,091 | 1,085 / 1,091 |
+| The same with two typing mistakes, held out | 24 / 300 | 288 / 300 |
+| Two lines in a row of the 1,338 songs, two mistakes, held out | 48 / 500 | 486 / 500 |
+| Couplets of another work, any confident answer (development and held out) | 0 / 5,939 | 0 / 5,939 |
+| One line each of two kurals, any confident answer (development and held out) | 0 / 597 | 1 / 597 |
+| The 16,521 cases of the 21 December song benchmark that lost first place | | 0 |
+
+- The one new answer to a mixed query names the kural of its first line, and wrongly lists that kural's second line as support.
+- Of the 16,521 song cases 16,513 gave an identical answer, and the other 8 kept their rank.
+- The song cases use the private corpus and are not in the repository. The kural figures can be repeated with `pnpm bench:kural --round 2`. These are generated queries. They do not count for G4.

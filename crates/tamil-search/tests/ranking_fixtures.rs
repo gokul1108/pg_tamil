@@ -23,5 +23,5 @@ fn every_independent_ranking() {
         );
         count += 1;
     }
-    assert!(count >= 46);
+    assert!(count >= 49);
 }

@@ -641,6 +641,14 @@ The 499 is `499 * cov / 10000` with `cov = 10000`.
   - For Tamil-only queries a skeleton fallback must also start a source word and at least one fragment must verify by compact match across the song. Require a whole C4 Tamil token among compact confirmations unless a two-fragment query has compact evidence on consecutive lines.
 - **Qualifying.** A song qualifies when every fragment is verified by at least one of its D lines **and** no single line verifies every fragment.
 - **Score.** 7000 when every fragment has a compact verification, otherwise 6000. Then apply the ubiquitous cap: cap when every fragment is ubiquitous or `Σ idf_bp` is 0.
+- **Approximate crossing (CR-15).** For a Latin query whose song did not qualify above. Every match token of the literal variant must have no compact key, `plan.fuzzy_enabled` must hold and there must be at least four match tokens.
+  - Take the song's candidates of **any** branch, one per line. Consider each pair of consecutive line numbers at the same revision, the earlier line first.
+  - Match the tokens in query order within each line, with the substring matcher and edit limit of *Finding matches* but only from the cursor onwards. The first line starts at its beginning with the first token. The second starts at its end with the last token and goes backwards, on the reversed skeleton and reversed tokens. A failed token leaves the cursor where it is.
+  - Consider each split that leaves at least two match tokens on both sides. The tokens before it belong to the first line and the others to the second. Each line is matched once for all splits.
+  - Each side needs two matched tokens of at least three skeleton characters, one of them exact with at least four, and matched weight of at least 6000 basis points of that side.
+  - `strength = Σ w * 10000 / Σ w(all)`, where an inexact match counts `w * 3 / 4` and an unmatched token counts 0. It must be at least 7000.
+  - `score = 5000 + strength * 999 / 10000`, which stays below an exact crossing. Apply the ubiquitous cap over the matched tokens. Keep the best split and pair. On a tie keep the earlier pair.
+  - The supporting lines are the pair.
 - **Supporting lines.** For a two-fragment Tamil query prefer the earliest adjacent compact pair in fragment order, even if a fragment also occurs earlier. Otherwise, for each fragment in order, take the verifying line with the lowest `line_no`. When the score is 7000, consider only compact-verifying lines. Remove duplicates, keeping order.
 
 **Songs.**

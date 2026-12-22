@@ -18,6 +18,8 @@ export const SETS = [
   { name: 'roman-couplet', category: 'cross_line', size: 200, title: 'Tanglish, the whole kural' },
   { name: 'tamil-absent', category: 'negative', size: 200, title: 'Tamil, a line of another work (Nālaṭiyār)' },
   { name: 'roman-absent', category: 'negative', size: 200, title: 'Tanglish, a line of another work (Nālaṭiyār)' },
+  { name: 'roman-couplet-typo', category: 'cross_line', size: 200, title: 'Tanglish, the whole kural with two typing mistakes' },
+  { name: 'roman-absent-pair', category: 'negative', size: 200, title: 'Tanglish, two lines in a row of another work (Nālaṭiyār)' },
 ] as const satisfies readonly { name: string; category: Label['category']; size: number; title: string }[];
 export type SetName = (typeof SETS)[number]['name'];
 export type QuerySet = (typeof SETS)[number] & { labels: Label[] };
@@ -78,6 +80,13 @@ function tamilTypo(random: Random, text: string): string | undefined {
   return text.slice(0, i) + pick(random, others) + text.slice(i + 1);
 }
 
+/** No independent romanisation of the Nālaṭiyār exists here, so pg_tamil's own rules spell it. */
+function romanKey(text: string): string {
+  const keys = lineKeys(text, RULES_VERSION);
+  if (!keys.ok) throw new Error(`No keys for ${text}`);
+  return keys.value.roman_key;
+}
+
 /** Drops one letter inside a word, or swaps it with the next one. */
 function romanTypo(random: Random, text: string): string | undefined {
   const places = [...text.matchAll(/(?<=[a-z])[a-z](?=[a-z]{2})/g)].map(m => m.index);
@@ -88,8 +97,11 @@ function romanTypo(random: Random, text: string): string | undefined {
     : text.slice(0, i) + text[i + 1] + text[i] + text.slice(i + 2);
 }
 
-/** Builds every set. The same sources always give the same queries. `all` skips the sampling. */
-export function buildSets(manifest: EditionManifest, { romanised, otherVerse }: Sources, all = false): QuerySet[] {
+/**
+ * Builds every set. The same sources and round always give the same queries, and no set repeats a
+ * query of an earlier round. `all` skips the sampling.
+ */
+export function buildSets(manifest: EditionManifest, { romanised, otherVerse }: Sources, { round = 1, all = false } = {}): QuerySet[] {
   const lines = manifest.songs.flatMap((song, k) => song.lines.map(({ line_no, text }, j) => ({
     song: song.song_number, line: line_no, text, joined: compact(text),
     // A few romanised lines are damaged at the source (U+FFFD). They give no query.
@@ -147,11 +159,14 @@ export function buildSets(manifest: EditionManifest, { romanised, otherVerse }: 
     'tamil-couplet': () => couplets('text', lines),
     'roman-couplet': () => couplets('roman', romanKurals),
     'tamil-absent': () => absent.map(query => ({ query })),
-    // No independent romanisation exists for these lines, so pg_tamil's own rules spell them.
-    'roman-absent': () => absent.map(text => {
-      const keys = lineKeys(text, RULES_VERSION);
-      if (!keys.ok) throw new Error(`No keys for ${text}`);
-      return { query: keys.value.roman_key };
+    'roman-absent': () => absent.map(text => ({ query: romanKey(text) })),
+    'roman-couplet-typo': random => couplets('roman', romanKurals).flatMap(c => {
+      const query = romanTypo(random, romanTypo(random, c.query) ?? '');
+      return query === undefined || query === c.query ? [] : [{ ...c, query }];
+    }),
+    'roman-absent-pair': () => otherVerse.slice(1).flatMap((second, i) => {
+      const first = otherVerse[i]!;
+      return absent.includes(first) && absent.includes(second) ? [{ query: `${romanKey(first)} ${romanKey(second)}` }] : [];
     }),
   };
 
@@ -159,8 +174,8 @@ export function buildSets(manifest: EditionManifest, { romanised, otherVerse }: 
     const random = mulberry32(n + 1);
     const seen = new Set<string>();
     const chosen = shuffled(random, drafts[set.name](random))
-      .filter(({ query }) => !seen.has(query) && seen.add(query)).slice(0, all ? undefined : set.size);
-    if (chosen.length < set.size) throw new Error(`${set.name}: only ${chosen.length} of ${set.size} queries`);
+      .filter(({ query }) => !seen.has(query) && seen.add(query)).slice(...(all ? [0] : [(round - 1) * set.size, round * set.size]));
+    if (chosen.length < set.size) throw new Error(`${set.name}: only ${chosen.length} of ${set.size} queries left in round ${round}`);
     const labels = chosen.map(({ query, song, accept = () => [], couplet }, i): Label => {
       const id = `${set.name}-${String(i + 1).padStart(3, '0')}`;
       return {

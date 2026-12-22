@@ -30,3 +30,13 @@ INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
 AND FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
 ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+
+-------------------------------------------------------------------------------
+benchmarks/thirukkural/source/pmuni0001.html is the Thirukkural e-text of
+Project Madurai (https://www.projectmadurai.org/), prepared by
+K. Kalyanasundaram. It may be freely distributed provided its header page is
+kept intact, so the file is included unchanged.
+
+benchmarks/thirukkural/source/romanised.tsv is taken from the transliteration
+fields of https://github.com/tk120404/thirukkural, under the Apache License,
+Version 2.0. The fields were copied into a table and nothing else was changed.

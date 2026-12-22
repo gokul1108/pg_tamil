@@ -346,3 +346,12 @@ Built on `phase6/native-extension` with the same standing as phase 6: not merged
 - The operations guide mixed up rolling back SQL objects and rolling back the library. Going back to an older library is still untested, because there is no earlier release.
 - An unknown profile was repeated in the error whatever its size. While fixing this we found the same with JSON names, so all messages are now cut at 300 bytes.
 - The guides and the audit had wrong or too broad statements on `NULL`, volatility, limits, Neon approval, benchmark reports and rate limits.
+
+## Implementation notes · Thirukkural benchmark (22 December 2026)
+
+The owner asked for a benchmark on Project Madurai's Thirukkural. It is an extra check in [benchmarks/thirukkural](../benchmarks/thirukkural/README.md) and decides no gate.
+
+- **Text.** The limit of two real lines per song protects the Thiruppugazh edition until H0. It does not apply here, because this page may be distributed as it is.
+- **Labels.** A script builds the queries, so every label stays `proposed` with no votes. They never enter `benchmarks/thiruppugazh/labels`, and the evaluation loader would refuse them.
+- **Finding.** A whole kural in Tanglish is answered in 155 of 200 cases. The right kural is always among the candidates and ranking rejects it. No rule was changed. A fix needs its own change request, and then a new set of queries to measure it.
+- **CI** now also runs on pushes to `phase6/**`.

@@ -11,6 +11,7 @@
 | Search rules | `resources/rules/v1`, written for this project | Apache-2.0 | Settled |
 | Test fixtures | Written by hand for this project, or computed by its own reference script. Synthetic lines are marked | Apache-2.0, except the next row | Settled |
 | Lyric text | Two real lines of one song, in the sample editions and quoted in tests and documents | The verse is centuries old. An edition's text, line breaks and corrections may still be protected | **Open: H0** |
+| Thirukkural benchmark | [Project Madurai's page](../benchmarks/thirukkural/README.md#sources), unchanged, a romanisation from another project, and 200 lines of the Nālaṭiyār | The page may be distributed with its header intact. The romanisation is Apache-2.0. Both are in [NOTICE](../NOTICE) | Settled |
 | The full song corpus | Not included. Local tests used a private copy | Not settled. Do not publish it, its search keys or its queries | **Open: H0** |
 | Commentary | None. The database has a table for it, which search never reads and the reader role cannot read | Needs its own permission for each author | Nothing to settle yet |
 | Dictionaries | None | Check the terms before adding one | Nothing to settle yet |
@@ -57,6 +58,6 @@ This project publishes source only. **Before publishing a binary or a Docker ima
 
 ## Still to do before release
 
-1. The owner settles H0: the licence for the text of the pilot edition.
+1. The owner said on 22 December 2026 that the song text is open source. H0 still needs the name of that source and its written terms.
 2. Readers who send spellings agree to their publication.
 3. The advisor and the owner sign this audit as part of gate G8.

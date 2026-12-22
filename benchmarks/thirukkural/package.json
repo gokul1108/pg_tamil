@@ -1,0 +1,22 @@
+{
+  "name": "@pg-tamil/thirukkural-bench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@pg-tamil/baselines": "workspace:0.1.0",
+    "@pg-tamil/harness": "workspace:0.1.0",
+    "@pg-tamil/importer": "workspace:0.1.0",
+    "@pg-tamil/wasm": "workspace:0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

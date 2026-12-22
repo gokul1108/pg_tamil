@@ -11,6 +11,7 @@ First do the [development setup](../../README.md#development). These need nothin
 | Are Rust and WASM the same, byte for byte? | `bindings/wasm/scripts/parity.sh` |
 | Does the extension work on PostgreSQL 17? (Also 16 and 18) | `scripts/pgrx.sh 17` |
 | Does search in the database equal search in the application? | See below |
+| How well does it search a text it was not tuned for? | `pnpm bench:kural --out tmp/kural.md` ([Thirukkural results](../../benchmarks/thirukkural/README.md)) |
 | Does the Neon latency tool work, on a local database? | `pnpm test:neon` |
 
 ```sh

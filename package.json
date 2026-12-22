@@ -32,6 +32,8 @@
     "prebench:native": "pnpm --filter @pg-tamil/lib build",
     "bench:native": "node benchmarks/thiruppugazh/baselines/src/runE.ts",
     "prebench:report": "pnpm --filter @pg-tamil/lib build",
+    "prebench:kural": "pnpm --filter @pg-tamil/lib build",
+    "bench:kural": "node benchmarks/thirukkural/src/cli.ts",
     "bench:report": "node benchmarks/thiruppugazh/baselines/src/fullReport.ts"
   },
   "devDependencies": {

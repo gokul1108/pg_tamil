@@ -66,6 +66,31 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  benchmarks/thirukkural:
+    dependencies:
+      '@pg-tamil/baselines':
+        specifier: workspace:0.1.0
+        version: link:../thiruppugazh/baselines
+      '@pg-tamil/harness':
+        specifier: workspace:0.1.0
+        version: link:../thiruppugazh/harness
+      '@pg-tamil/importer':
+        specifier: workspace:0.1.0
+        version: link:../../examples/thiruppugazh/importer
+      '@pg-tamil/wasm':
+        specifier: workspace:0.1.0
+        version: link:../../bindings/wasm
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5))
+
   benchmarks/thiruppugazh/baselines:
     dependencies:
       '@pg-tamil/harness':

@@ -1,0 +1,53 @@
+import { expect, test } from 'vitest';
+import type { Label } from '@pg-tamil/harness/src/labels.ts';
+import type { RunResult } from '@pg-tamil/harness/src/run.ts';
+import { renderKural } from '../src/report.ts';
+import { SETS, type QuerySet } from '../src/queries.ts';
+
+const label = (id: string, extra: Partial<Label>): Label => ({
+  id, query: id, category: 'exact', split: 'dev', song_family: id, edition_code: 'e', edition_revision: 'r',
+  accept: [], accept_song: null, confusable: [], annotator: 'script', review: { state: 'proposed', votes: [] }, alias_served: false, ...extra,
+});
+const at = (song_number: string) => ({ song_number, line_no: 1, score: 1 });
+const set = (name: string, labels: Label[]): QuerySet => ({ ...SETS.find(s => s.name === name)!, labels }) as QuerySet;
+const sets = [
+  set('tamil-line', [label('l1', { accept: [{ song_number: '1', line_no: 1, spans: [] }] }), label('l2', { accept: [{ song_number: '2', line_no: 1, spans: [] }] })]),
+  set('tamil-couplet', [label('c1', { category: 'cross_line', accept_song: { song_number: '3', supporting_lines: [1, 2] } })]),
+  set('tamil-absent', [label('n1', { category: 'negative', song_family: 'neg-n1' })]),
+];
+const labels = sets.flatMap(s => s.labels);
+/** One list of ranked kurals per label. Empty means no confident match. */
+const run = (system: string, answers: string[][]): RunResult => ({ system, outcomes: labels.map((l, i) => ({
+  label: l, ms: i + 1,
+  result: {
+    status: answers[i]!.length ? 'ok' : 'no_confident_match', candidates: [], lines: answers[i]!.map(at),
+    songs: answers[i]!.map(song_number => ({ song_number, supporting_lines: [1], score: 1 })),
+  },
+})) });
+
+const report = renderKural(sets, [
+  run('C', [['9'], ['2'], ['3'], ['5']]),
+  run('D', [['1'], ['7', '2'], ['3'], []]),
+], { note: 'x' });
+const row = (heading: string, title: string) =>
+  report.split(`## ${heading}`)[1]!.split('\n').find(l => l.startsWith(`| ${title}`));
+
+test('counts the right kural in first place and in the top five', () => {
+  expect(row('Right answer first', SETS[0].title)).toMatch(/\| 2 \| 50\.0% \| \*\*50\.0%\*\* \|$/);
+  expect(row('Right answer in the top five', SETS[0].title)).toMatch(/\| 2 \| 50\.0% \| \*\*100\.0%\*\* \|$/);
+});
+
+test('scores a whole kural by its number', () => {
+  expect(row('Right answer first', 'Tamil, the whole kural')).toMatch(/\| 1 \| 100\.0% \| \*\*100\.0%\*\* \|$/);
+});
+
+test('counts confident answers to absent lines', () => {
+  expect(row('Wrong answer to a line that is not there', 'Tamil, a line of another work')).toMatch(/\| 1 \| 100\.0% \| \*\*0\.0%\*\* \|$/);
+});
+
+test('lists every query pg_tamil did not put first', () => {
+  const misses = report.split('## Every miss of pg_tamil')[1]!;
+  expect(misses).toContain('| l2 | l2 | 2 | 2nd |');
+  expect(misses).not.toContain('| l1 |');
+  expect(misses).not.toContain('| n1 |');
+});

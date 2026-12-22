@@ -24,7 +24,11 @@
     "labels:kappa": "node benchmarks/thiruppugazh/labels/tools/src/kappa.ts",
     "labels:split": "node benchmarks/thiruppugazh/labels/tools/src/split.ts",
     "labels:validate": "node benchmarks/thiruppugazh/labels/tools/src/validate.ts",
-    "bench:baselines": "node benchmarks/thiruppugazh/baselines/src/cli.ts"
+    "bench:baselines": "node benchmarks/thiruppugazh/baselines/src/cli.ts",
+    "prebench:compare": "pnpm --filter @pg-tamil/lib build",
+    "bench:compare": "node benchmarks/thiruppugazh/baselines/src/compare.ts",
+    "prebench:report": "pnpm --filter @pg-tamil/lib build",
+    "bench:report": "node benchmarks/thiruppugazh/baselines/src/fullReport.ts"
   },
   "devDependencies": {
     "@pg-tamil/importer": "workspace:*",

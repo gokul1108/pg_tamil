@@ -1,0 +1,12 @@
+# Never copy local secrets, build output or dependencies into the image.
+.git
+**/.env*
+**/node_modules
+**/target
+**/.next
+**/dist
+bindings/wasm/pkg
+**/test-results
+**/playwright-report
+tmp
+benchmarks/thiruppugazh/labels/*.jsonl

@@ -11,6 +11,19 @@ PostgreSQL extension (`crates/pg-tamil`) offers the same functions in SQL on ser
 > [`pg_tamil-architecture-plan.md`](pg_tamil-architecture-plan.md) and the implementation specs are
 > in [`specs/`](specs/README.md).
 
+## Quick start
+
+With Docker, from a clean clone:
+
+```sh
+docker compose -f docker/example/compose.yml up --build
+```
+
+Open <http://localhost:3000> and search for `muthai tharu pathi`. The first build takes several
+minutes. If port 3000 is taken, put `APP_PORT=3400` in front of the command.
+
+**Guides:** [English](docs/en/README.md) · [தமிழ்](docs/ta/README.md) (draft)
+
 ## Layout
 
 | Path | What |
@@ -24,7 +37,8 @@ PostgreSQL extension (`crates/pg-tamil`) offers the same functions in SQL on ser
 | `examples/thiruppugazh/` | Reference app, importer, data access |
 | `benchmarks/thiruppugazh/` | Evaluation harness, baselines, label tools |
 | `fixtures/` | Editions and independent test fixtures |
-| `docker/` | Local PostgreSQL 17 and PgBouncer (transaction mode), extension images |
+| `docker/` | Local PostgreSQL 17 and PgBouncer (transaction mode), extension images, the example |
+| `docs/` | Guides, operations, gate records, licence audit |
 
 ## Development
 
@@ -113,9 +127,10 @@ CREATE EXTENSION pg_tamil;
 SELECT tamil_explain_match('முத்தைத்தரு பத்தித் திருநகை', 'muthai tharu pathi', 'literature', 1);
 ```
 
-See the [G6 evidence](docs/gates/G6.md) for parity with the WASM build.
+See the [function reference](docs/en/sql-functions.md), [operations](docs/operations.md) and the
+[G6 evidence](docs/gates/G6.md) for parity with the WASM build.
 
 ## Licence
 
-Code is licensed under [Apache-2.0](LICENSE). Lyric text in fixtures is limited and marked; see
-`specs/phases.md` (Global constraints).
+Code is licensed under [Apache-2.0](LICENSE), with a [notice](NOTICE) for code ported from
+PostgreSQL. Lyric text in fixtures is limited and marked. See the [rights matrix](docs/licences.md).

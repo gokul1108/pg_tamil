@@ -12,12 +12,35 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);
 const server = process.env.PG_TAMIL_PGRX_URL;
 
-/** Every parity fixture through the SQL functions of `url`, against native Rust. */
+/**
+ * Every parity fixture through the SQL functions of `url`, against native Rust.
+ * `pretest:pgrx-upgrade` first checks native Rust against the hand-derived fixtures.
+ */
 async function assertGoldens(url: string, label: string): Promise<void> {
   const out = `target/parity/upgrade-${label}`;
   await run('cargo', ['run', '-q', '-p', 'parity-gen', '--', '--pgrx', 'fixtures', out],
     { cwd: root, env: { ...process.env, PG_TAMIL_PGRX_URL: url } });
   await run('diff', ['-r', 'target/parity/native', out], { cwd: root });
+  await assertFixedAnswers(url);
+}
+
+/**
+ * The functions that the parity fixtures do not cover, with fixed answers:
+ * C3 counts, the C8 variants of a query, and the C18 ranking example.
+ */
+async function assertFixedAnswers(url: string): Promise<void> {
+  const { rows: [r] } = await withClient(url, c => c.query(`
+    SELECT tamil_length('தமிழ்') AS length,
+      (SELECT string_agg(variant || '/' || kind || '/' || cost, ', ' ORDER BY ord)
+       FROM tamil_candidates('aththikku irai', 'literature', 1) WITH ORDINALITY AS t(variant, kind, cost, ord)) AS variants,
+      tamil_explain_match('முத்தைத்தரு பத்தித் திருநகை', 'muthai tharu pathi', 'literature', 1) AS explanation`));
+  assert.equal(r.length, 3);
+  assert.equal(r.variants, 'aththikku irai/literal/0, aththikku ire/spelling/300, aththikk irai/elision/400');
+  assert.deepEqual(r.explanation, {
+    matched: true, accepted: true, tier: 'approximate', match_kind: 'transliteration', score: 6873, accept_threshold: 5000,
+    spans: [{ start: 1, end: 20, unit: 'char' }], evidence: ['ordered_terms', 'roman_skeleton', 'token_coverage'],
+    penalties: { variant: 'muthai tharu pathi', variant_kind: 'literal', variant_cost: 0, skeleton_distance_bp: 714 },
+  });
 }
 
 const version = async (c: pg.ClientBase) =>
@@ -59,7 +82,7 @@ test('upgrade 1.0.0 to 1.0.1 and back keeps the version 1 outputs', { skip: !ser
       assert.deepEqual(await surface(c), current, 'an upgraded database equals a fresh install');
       const { rows: [r] } = await c.query(
         `SELECT count(*)::int AS stale FROM lines
-         WHERE skeleton <> tamil_search_keys(line, 'literature', 1) ->> 'roman_skeleton'`);
+         WHERE skeleton IS DISTINCT FROM tamil_search_keys(line, 'literature', 1) ->> 'roman_skeleton'`);
       assert.equal(r.stale, 0);
       await c.query('SET enable_seqscan = off');
       const lookup = `SELECT line FROM lines WHERE tamil_normalize(line, 1) = 'முத்தைத்தரு பத்தித் திருநகை 7'`;

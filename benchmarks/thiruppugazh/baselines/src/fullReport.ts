@@ -7,10 +7,9 @@ import type pg from 'pg';
 import { parseManifest } from '@pg-tamil/importer/source';
 import { validateLabels } from '@pg-tamil/label-tools/validate';
 import { fullReport, latestReport, writeFullReport, type Environment } from '@pg-tamil/harness/src/fullReport.ts';
-import { loadSplit } from '@pg-tamil/harness/src/labels.ts';
 import { runSystem } from '@pg-tamil/harness/src/run.ts';
 import { BUNDLE_SHA256 } from '@pg-tamil/wasm';
-import { splitName, type LabelSource } from './compare.ts';
+import { scoredLabels, type LabelSource } from './compare.ts';
 import { RUNS, sha256, withEdition } from './edition.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -38,9 +37,8 @@ export async function benchReport(
   const { values } = parseArgs({ args, options: {
     split: { type: 'string' }, final: { type: 'boolean' }, edition: { type: 'string' },
   }});
-  if (!values.edition) throw new Error('Usage: pnpm bench:report --split dev|test [--final] --edition <dir>');
-  const split = splitName(values.split);
-  const labels = await loadSplit(split, { ...source, final: values.final });
+  if (!values.edition) throw new Error('Usage: pnpm bench:report --split dev --edition <dir>');
+  const { split, labels } = await scoredLabels(values, source);
   const manifest = await parseManifest(values.edition);
   validateLabels(labels, manifest);
   const previous = await latestReport(reportsDir, split);

@@ -101,6 +101,9 @@ export const LabelSchema = z
     }
     const key = (k: { song_number: string; line_no: number }) => `${k.song_number}\u0000${k.line_no}`;
     const accepted = new Set(l.accept.map(key));
+    if (accepted.size !== l.accept.length) {
+      ctx.addIssue({ code: 'custom', path: ['accept'], message: 'accept has duplicate lines' });
+    }
     const confusable = l.confusable.map(key);
     if (new Set(confusable).size !== confusable.length) {
       ctx.addIssue({ code: 'custom', path: ['confusable'], message: 'confusable has duplicates' });
@@ -206,7 +209,9 @@ export async function loadSplit(
   if (split === 'test' && !final) throw new Error('refusing the held-out split without --final');
   if (split !== 'test' && final) throw new Error('--final applies only to the held-out split');
   const path = labelsPath(split, dir);
-  const labels = await loadLabels(path, opts);
+  // Without --final no recorded authorization applies, so a dev file that links to
+  // held-out data is refused before it is read.
+  const labels = await loadLabels(path, final ? opts : { ...opts, env: {} });
   if (labels.length === 0) throw new Error(`${path}: no labels`);
   const stray = labels.find((l) => l.split !== split);
   if (stray) throw new Error(`${path}: label ${stray.id} belongs to split ${stray.split}`);

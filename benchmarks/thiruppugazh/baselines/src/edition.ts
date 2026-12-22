@@ -1,13 +1,11 @@
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { importSnapshot, type EditionManifest } from '@pg-tamil/importer/source';
-import { importEditionWithKeys } from '@pg-tamil/importer/with-keys';
 import { localeGate, migrate, testDatabase, withClient, type LocaleGateResult } from '@pg-tamil/sql/db';
 import type { SearchSystem } from '@pg-tamil/harness/src/run.ts';
 import { runA } from './runA.ts';
 import { runB } from './runB.ts';
 import { buildIndex, runC } from './runC.ts';
-import { runD } from './runD.ts';
 
 export const RUNS = ['A', 'B', 'C', 'D'] as const;
 export type RunName = (typeof RUNS)[number];
@@ -17,7 +15,8 @@ export const sha256 = (value: unknown) => createHash('sha256').update(JSON.strin
 /**
  * Imports one parsed edition into a disposable database, builds the requested
  * systems on it, and drops the database afterwards. Run D reads as the
- * application's reader role. The other runs use their own SQL as the owner.
+ * application's reader role. The other runs use their own SQL as the owner, and
+ * only D loads the core, so A–C need no built WASM or generated SQL.
  */
 export async function withEdition<T>(
   manifest: EditionManifest, names: readonly RunName[],
@@ -33,6 +32,7 @@ export async function withEdition<T>(
     if (!locale.pass) throw new Error('Local PostgreSQL locale gate failed');
     let id: number;
     if (names.includes('D')) {
+      const { importEditionWithKeys } = await import('@pg-tamil/importer/with-keys');
       id = (await importEditionWithKeys(pool, manifest)).editionId;
     } else {
       const client = await pool.connect();
@@ -40,14 +40,14 @@ export async function withEdition<T>(
     }
     if (names.includes('C')) await buildIndex(pool, id);
     await pool.query('ANALYZE');
-    const systems = names.map((name): SearchSystem => {
+    const systems = await Promise.all(names.map(async (name): Promise<SearchSystem> => {
       switch (name) {
         case 'A': return runA(pool, id);
         case 'B': return runB(pool, id);
         case 'C': return runC(pool, id);
-        case 'D': return runD(reader, id, manifest.code);
+        case 'D': return (await import('./runD.ts')).runD(reader, id, manifest.code);
       }
-    });
+    }));
     return await fn({ systems, url: db.url, pool, locale });
   } finally {
     try { await Promise.all([pool.end(), reader.end()]); } finally { await db.drop(); }

@@ -3,7 +3,7 @@ import { mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
-import { DEFAULT_CHANGES_PATH, DEFAULT_LABELS_DIR, labelsPath, loadLabels, loadSplit, type Label } from '../src/labels.ts';
+import { DEFAULT_CHANGES_PATH, DEFAULT_LABELS_DIR, LabelSchema, labelsPath, loadLabels, loadSplit, type Label } from '../src/labels.ts';
 import { acceptOf, mkLabel } from './helpers.ts';
 
 /** The example label line from contracts.md C17, verbatim. */
@@ -226,6 +226,12 @@ describe('held-out guard', () => {
   });
 });
 
+test('a label cannot accept the same line twice', () => {
+  const label = mkLabel({ id: 'a', accept: [acceptOf('1', 1), acceptOf('1', 1)] });
+  expect(LabelSchema.safeParse(label).success).toBe(false);
+  expect(LabelSchema.safeParse({ ...label, accept: [acceptOf('1', 1), acceptOf('1', 2)] }).success).toBe(true);
+});
+
 describe('loadSplit', () => {
   const approved = (over: Partial<Label> & Pick<Label, 'id'>) => mkLabel({
     accept: [acceptOf('1', 1)], ...over,
@@ -252,13 +258,18 @@ describe('loadSplit', () => {
     expect(await loadSplit('test', { dir, env, changesPath, final: true })).toHaveLength(1);
   });
 
+  test('a dev file linked to held-out data is refused even with an authorization in the environment', async () => {
+    const dir = await splitDir('test', [approved({ id: 'a', split: 'test' })]);
+    const changesPath = join(dir, 'changes.md');
+    await writeFile(changesPath, 'final-run authorization: ok-1\n');
+    await symlink(join(dir, 'test.jsonl'), join(dir, 'dev.jsonl'));
+    await expect(loadSplit('dev', { dir, env: { PG_TAMIL_FINAL_AUTH: 'ok-1' }, changesPath })).rejects.toThrow('held-out');
+  });
+
   test('refuses --final on dev, an empty split and labels of another split', async () => {
     const dir = await splitDir('dev', [approved({ id: 'a' })]);
     await expect(loadSplit('dev', { dir, final: true })).rejects.toThrow('--final');
     await expect(loadSplit('dev', { dir: await splitDir('dev', []) })).rejects.toThrow('no labels');
-    const mixed = await splitDir('dev', [approved({ id: 'a', split: 'test' })]);
-    await writeFile(join(mixed, 'changes.md'), 'final-run authorization: ok-1\n');
-    await expect(loadSplit('dev', { dir: mixed, env: { PG_TAMIL_FINAL_AUTH: 'ok-1' }, changesPath: join(mixed, 'changes.md') }))
-      .rejects.toThrow('split');
+    await expect(loadSplit('dev', { dir: await splitDir('dev', [approved({ id: 'a', split: 'test' })]) })).rejects.toThrow('held-out');
   });
 });

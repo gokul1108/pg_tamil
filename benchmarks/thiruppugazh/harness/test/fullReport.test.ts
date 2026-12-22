@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -89,4 +89,20 @@ test('writes Markdown and data, finds the latest report of the same split and ne
   expect(await latestReport(dir, 'dev')).toEqual(later.data);
   await expect(writeFullReport(report, join(dir, 'full-dev-20261221T000000Z.md'))).rejects.toThrow('EEXIST');
   expect(await latestReport(join(dir, 'missing'), 'dev')).toBeUndefined();
+});
+
+test('a failed write leaves nothing behind and stray files are not taken for reports', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pg-tamil-full-'));
+  const report = fullReport({ runs, split: 'dev', environment });
+  // The sidecar name is taken, so the second half of the publication fails.
+  await writeFile(join(dir, 'full-dev-20261221T000000Z.json'), 'taken');
+  await expect(writeFullReport(report, join(dir, 'full-dev-20261221T000000Z.md'))).rejects.toThrow('EEXIST');
+  expect(await readdir(dir)).toEqual(['full-dev-20261221T000000Z.json']);
+
+  const clean = await mkdtemp(join(tmpdir(), 'pg-tamil-full-'));
+  await writeFullReport(report, join(clean, 'full-dev-20261221T000000Z.md'));
+  await writeFile(join(clean, 'full-dev-notes.json'), 'not a report');
+  expect(await latestReport(clean, 'dev')).toEqual(report.data);
+  await writeFullReport({ ...report, data: { ...report.data, split: 'test' } }, join(clean, 'full-dev-20261222T000000Z.md'));
+  await expect(latestReport(clean, 'dev')).rejects.toThrow('split');
 });

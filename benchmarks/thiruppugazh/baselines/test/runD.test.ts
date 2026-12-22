@@ -73,6 +73,26 @@ test('bench:compare refuses test split without --final and authorization', async
   expect(await readdir(dir)).not.toContain('out.md');
 });
 
+test('an authorized final run is refused until the frozen aliases can be loaded', async () => {
+  const dir = await workspace('test', [{ ...labels[0]!, split: 'test', song_family: '7' }]);
+  const changesPath = join(dir, 'changes.md');
+  await writeFile(changesPath, 'final-run authorization: ok-1\n');
+  const opts = { dir, changesPath, env: { PG_TAMIL_FINAL_AUTH: 'ok-1' } };
+  const args = ['--split', 'test', '--final', '--edition', edition];
+  await expect(compare(['--runs', 'C,D', ...args, '--out', join(dir, 'x.md')], opts)).rejects.toThrow('frozen aliases');
+  await expect(benchReport(args, { ...opts, reportsDir: join(dir, 'reports') })).rejects.toThrow('frozen aliases');
+  expect((await readdir(dir)).sort()).toEqual(['changes.md', 'test.jsonl']);
+});
+
+test('--g3 reads the reader submissions and measures each one', async () => {
+  const dir = await workspace();
+  const csv = join(dir, 'g3.csv');
+  await writeFile(csv, 'query,intended_song_number,intended_line_no,category,annotator\nmuthai tharu pathi,6,1,tanglish,r1\nmuththai tharu,6,1,tanglish,r2\n');
+  const out = join(dir, 'g3.md');
+  await compare(['--runs', 'C,D', '--split', 'dev', '--edition', edition, '--g3', csv, '--out', out], { dir });
+  expect(await readFile(out, 'utf8')).toMatch(/opening-line.*\| Not met \|.*1 of 2 G3 spellings/);
+});
+
 test('bench:compare reports metrics, paired differences and every G4 criterion', async () => {
   const dir = await workspace();
   const out = join(dir, 'reports', 'compare.md');

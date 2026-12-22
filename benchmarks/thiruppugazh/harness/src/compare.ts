@@ -1,6 +1,7 @@
 /** Paired comparison of two systems over the same labels (phases.md T4.5, T5.4). */
 import type { Category } from './labels.ts';
 import {
+  crossLineHitAtSamples,
   hitAtSamples,
   mrr,
   negativeFalseConfidentSamples,
@@ -16,12 +17,13 @@ type Metric = { name: string; samples: (run: RunResult) => Sample[] };
 const HIT_5: Metric = { name: 'Hit@5', samples: (r) => hitAtSamples(r, 5) };
 const HIT_1: Metric = { name: 'Hit@1', samples: (r) => hitAtSamples(r, 1) };
 const SONG_HIT_5: Metric = { name: 'Song Hit@5', samples: (r) => songHitAtSamples(r, 5) };
+const CROSS_LINE_HIT_5: Metric = { name: 'Cross-line Hit@5', samples: (r) => crossLineHitAtSamples(r, 5) };
 const FALSE_CONFIDENT: Metric = { name: 'False-confident rate', samples: negativeFalseConfidentSamples };
 
 /** The 0/1 metrics compared for a category. The first one ranks the baselines. */
 function metricsFor(category: Category): Metric[] {
   if (category === 'negative') return [FALSE_CONFIDENT];
-  if (category === 'cross_line') return [SONG_HIT_5];
+  if (category === 'cross_line') return [CROSS_LINE_HIT_5, SONG_HIT_5];
   return [HIT_5, HIT_1];
 }
 

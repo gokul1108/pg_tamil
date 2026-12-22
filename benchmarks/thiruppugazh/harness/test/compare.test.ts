@@ -31,9 +31,11 @@ test('negative labels compare false-confident answers and cross-line labels comp
   expect(compareRuns(mkRun([[neg, abstain()]], 'D'), mkRun([[neg, okLines(distractors(1))]], 'C'), 'negative'))
     .toMatchObject([{ metric: 'False-confident rate', a: 0, b: 1, onlyA: 0, onlyB: 1 }]);
   const cross = mkLabel({ id: 'x', category: 'cross_line', accept_song: { song_number: '1', supporting_lines: [1, 2] } });
+  // The right song with the wrong lines is a song hit only.
+  const wrongLines = { ...okLines([]), songs: [{ song_number: '1', supporting_lines: [3], score: 7000 }] };
   const songs = { ...okLines([]), songs: [{ song_number: '1', supporting_lines: [1, 2], score: 7000 }] };
-  expect(compareRuns(mkRun([[cross, songs]], 'D'), mkRun([[cross, abstain()]], 'C'), 'cross_line'))
-    .toMatchObject([{ metric: 'Song Hit@5', a: 1, b: 0 }]);
+  expect(compareRuns(mkRun([[cross, songs]], 'D'), mkRun([[cross, wrongLines]], 'C'), 'cross_line'))
+    .toMatchObject([{ metric: 'Cross-line Hit@5', a: 1, b: 0 }, { metric: 'Song Hit@5', a: 1, b: 1 }]);
 });
 
 test('refuses runs over different labels', () => {

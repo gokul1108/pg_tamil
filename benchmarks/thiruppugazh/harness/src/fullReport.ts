@@ -8,7 +8,7 @@
  * never query or lyric text.
  */
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { renderComparison, strongestBaseline } from './compare.ts';
@@ -16,6 +16,7 @@ import { CATEGORIES, SPLITS, type Category, type Label, type Split } from './lab
 import {
   ambiguousRecallAt5Samples,
   candidateRecallSamples,
+  crossLineHitAtSamples,
   hitAtSamples,
   mrrSamples,
   negativeFalseConfidentSamples,
@@ -63,6 +64,7 @@ const MEASURES: Record<string, (run: RunResult) => Sample[]> = {
   'Hit@5': (r) => hitAtSamples(r, 5),
   MRR: mrrSamples,
   'Song Hit@5': (r) => songHitAtSamples(r, 5),
+  'Cross-line Hit@5': (r) => crossLineHitAtSamples(r, 5),
   'Candidate recall': candidateRecallSamples,
   'Recall@5': ambiguousRecallAt5Samples,
   [LOWER_IS_BETTER]: negativeFalseConfidentSamples,
@@ -169,20 +171,41 @@ export function fullReport({ runs, split, environment, previous }: {
   return { markdown, data };
 }
 
-/** Writes the Markdown to `path` and its data beside it as `.json`. Never overwrites. */
+/**
+ * Writes the Markdown to `path` and its data beside it as `.json`. Both files are
+ * completed elsewhere first and then linked into place, which never overwrites.
+ * The data goes last, so a report that `latestReport` can find is always whole.
+ */
 export async function writeFullReport({ markdown, data }: FullReport, path: string): Promise<void> {
   if (!path.endsWith('.md')) throw new Error('A full report path ends in .md');
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, markdown, { flag: 'wx' });
-  await writeFile(path.replace(/md$/, 'json'), JSON.stringify(data, null, 1) + '\n', { flag: 'wx' });
+  const dir = dirname(path);
+  await mkdir(dir, { recursive: true });
+  const staging = await mkdtemp(join(dir, '.staging-'));
+  try {
+    await writeFile(join(staging, 'md'), markdown);
+    await writeFile(join(staging, 'json'), JSON.stringify(data, null, 1) + '\n');
+    await link(join(staging, 'md'), path);
+    try {
+      await link(join(staging, 'json'), path.replace(/md$/, 'json'));
+    } catch (error) {
+      await rm(path);
+      throw error;
+    }
+  } finally {
+    await rm(staging, { recursive: true });
+  }
 }
 
-/** The newest `full-<split>-*.json` in `dir`. The names carry a sortable UTC timestamp. */
+/** The newest `full-<split>-<UTC time>.json` in `dir`. */
 export async function latestReport(dir: string, split: Split): Promise<ReportData | undefined> {
   const names = await readdir(dir).catch((e: NodeJS.ErrnoException) => {
     if (e.code === 'ENOENT') return [];
     throw e;
   });
-  const name = names.filter((n) => n.startsWith(`full-${split}-`) && n.endsWith('.json')).sort().at(-1);
-  return name === undefined ? undefined : ReportDataSchema.parse(JSON.parse(await readFile(join(dir, name), 'utf8')));
+  const pattern = new RegExp(`^full-${split}-\\d{8}T\\d{6}Z\\.json$`);
+  const name = names.filter((n) => pattern.test(n)).sort().at(-1);
+  if (name === undefined) return undefined;
+  const data = ReportDataSchema.parse(JSON.parse(await readFile(join(dir, name), 'utf8')));
+  if (data.split !== split) throw new Error(`${name} holds data of split ${data.split}`);
+  return data;
 }

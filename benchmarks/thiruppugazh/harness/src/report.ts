@@ -5,6 +5,7 @@ import { CATEGORIES, type Category } from './labels.ts';
 import {
   ambiguousRecallAt5Samples,
   candidateRecallSamples,
+  crossLineHitAtSamples,
   hitAtSamples,
   mrrSamples,
   negativeFalseConfidentSamples,
@@ -65,6 +66,7 @@ export function categorySection(
   }
   const header = ['System', 'n', 'Hit@1', 'Hit@5', 'MRR', 'Song Hit@5', 'Candidate recall'];
   if (cat === 'ambiguous') header.push('Recall@5');
+  if (cat === 'cross_line') header.push('Cross-line Hit@5');
   const rows = subs.map(({ system, run }) => {
     if (!run) return [system, '0', ...header.slice(2).map(() => DASH)];
     const row = [
@@ -77,6 +79,7 @@ export function categorySection(
       bootstrapCell(candidateRecallSamples(run), true),
     ];
     if (cat === 'ambiguous') row.push(bootstrapCell(ambiguousRecallAt5Samples(run), true));
+    if (cat === 'cross_line') row.push(hitCell(crossLineHitAtSamples(run, 5)));
     return row;
   });
   return table(header, rows);

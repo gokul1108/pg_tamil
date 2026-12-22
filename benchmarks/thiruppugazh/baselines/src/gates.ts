@@ -1,10 +1,10 @@
 /**
- * The measured criteria of gates G4 (dev split) and G8 (held-out split), from
- * phases.md T4.5 and Gate G8. They cover unseen, non-alias labels only.
+ * The measured criteria of gate G4 (phases.md T4.5), on unseen, non-alias
+ * labels of the dev split. A class counts only the labels its metric measures,
+ * and below its C17 minimum it never meets a criterion.
  */
-import type { Category } from '@pg-tamil/harness/src/labels.ts';
 import {
-  candidateRecall, hitAtSamples, negativeFalseConfidentRate, negativeFalseConfidentSamples, splitByCategory,
+  candidateRecall, firstAcceptedRank, hitAtSamples, negativeFalseConfidentRate, negativeFalseConfidentSamples, splitByCategory,
 } from '@pg-tamil/harness/src/metrics.ts';
 import { compareRuns } from '@pg-tamil/harness/src/compare.ts';
 import { pct, table } from '@pg-tamil/harness/src/report.ts';
@@ -12,78 +12,84 @@ import { filterRun, type RunResult } from '@pg-tamil/harness/src/run.ts';
 import { wilson } from '@pg-tamil/harness/src/stats.ts';
 import { MINIMA } from '@pg-tamil/label-tools/split';
 
-export type Gate = 'G4' | 'G8';
-const RULES = {
-  G4: { split: 'dev', recall: 0.9, falseConfident: 0.1 },
-  G8: { split: 'test', recall: 0.98, falseConfident: 0.05 },
-} as const;
-/** G3 final asks for at least 10 opening-line spellings from at least 5 readers. */
+const RECALL = 0.9;
+const FALSE_CONFIDENT = 0.1;
+/** G3 final needs at least 10 opening-line spellings from at least 5 readers. */
 const OPENING = { spellings: 10, readers: 5 };
 
 export type Criterion = { id: string; text: string; met: boolean; evidence: string };
+/** One row of the reader submissions that G3 final measured. */
+export type Spelling = { query: string; annotator: string };
 
-/** Needs runs C and D. A class below its C17 minimum never meets a criterion. */
-export function gateCriteria(gate: Gate, runs: readonly RunResult[]): Criterion[] {
-  const { split, recall, falseConfident } = RULES[gate];
+/** Needs runs C and D. Without `spellings` the opening-line criterion cannot be met. */
+export function gateCriteria(runs: readonly RunResult[], spellings?: readonly Spelling[]): Criterion[] {
   const [c, d] = ['C', 'D'].map((name) => {
     const run = runs.find((r) => r.system === name);
-    if (!run) throw new Error(`${gate} criteria need run ${name}`);
+    if (!run) throw new Error(`G4 criteria need run ${name}`);
     return filterRun(run, (o) => !o.label.alias_served);
   }) as [RunResult, RunResult];
   const byCategory = splitByCategory(d);
-  const only = (category: Category): RunResult => byCategory.get(category) ?? { system: 'D', outcomes: [] };
 
-  function criterion(id: string, text: string, category: keyof typeof MINIMA, measure: () => [boolean, string]): Criterion {
-    const n = only(category).outcomes.length;
-    const need = MINIMA[category][split];
-    const [met, evidence] = n > 0 ? measure() : [false, 'nothing measured'];
+  function criterion(
+    id: string, text: string, category: keyof typeof MINIMA, measure: (run: RunResult) => [met: boolean, evidence: string],
+  ): Criterion {
+    const run = byCategory.get(category) ?? { system: 'D', outcomes: [] };
+    const n = (category === 'negative' ? negativeFalseConfidentSamples(run) : hitAtSamples(run, 1)).length;
+    const need = MINIMA[category].dev;
+    const [met, evidence] = n > 0 ? measure(run) : [false, 'nothing measured'];
     return n < need
-      ? { id, text, met: false, evidence: `Too few labels: ${n} of ${need}. Measured: ${evidence}` }
+      ? { id, text, met: false, evidence: `Too few measured labels: ${n} of ${need}. Result: ${evidence}` }
       : { id, text, met, evidence };
   }
 
-  const gains = (['tanglish', 'typo'] as const).map((category) => criterion(
-    `${category}-gain`, `${category === 'tanglish' ? 'Tanglish' : 'Typo'}: the lower bound of D − C Hit@5 is above 0`, category, () => {
-      const hit5 = compareRuns(d, c, category).find((r) => r.metric === 'Hit@5');
-      if (!hit5) return [false, 'no label has an accepted line'];
-      const { estimate, lo, hi } = hit5.diff;
-      return [lo > 0, `${pct(estimate)} points [${pct(lo)}, ${pct(hi)}]`];
-    }));
-  const recalls = (['tanglish', 'typo'] as const).map((category) => criterion(
-    `${category}-recall`, `${category === 'tanglish' ? 'Tanglish' : 'Typo'}: candidate recall is at least ${pct(recall)}%`, category, () => {
-      const value = candidateRecall(only(category));
-      return [value >= recall, `${pct(value)}%`];
-    }));
-  const negative = criterion('negative-rate', `Negative false-confident rate is at most ${pct(falseConfident)}%`, 'negative', () => {
-    const value = negativeFalseConfidentRate(only('negative'));
-    const samples = negativeFalseConfidentSamples(only('negative'));
-    const [, upper] = wilson(samples.filter((s) => s.value === 1).length, samples.length);
-    return [value <= falseConfident, `${pct(value)}%, Wilson upper bound ${pct(upper)}%`];
-  });
-  const perfect = (run: RunResult): [boolean, string] => {
-    const samples = hitAtSamples(run, 1);
-    const hits = samples.filter((s) => s.value === 1).length;
-    return [samples.length > 0 && hits === samples.length && hits === run.outcomes.length, `${hits} of ${run.outcomes.length} at rank 1`];
-  };
-  const exact = criterion('exact', 'Exact Tamil Hit@1 is 100%', 'exact', () => perfect(only('exact')));
-  if (gate === 'G8') return [...gains, ...recalls, negative, exact];
-
-  const opening = filterRun(only('tanglish'), ({ label }) =>
-    label.accept.some((a) => a.song_number === '6' && a.line_no === 1));
-  const readers = new Set(opening.outcomes.map((o) => o.label.annotator)).size;
-  const [allFirst, ranks] = perfect(opening);
-  const enough = opening.outcomes.length >= OPENING.spellings && readers >= OPENING.readers;
-  return [...gains, ...recalls, negative, {
-    id: 'opening', text: 'Every opening-line spelling reaches Hit@1', met: enough && allFirst,
-    evidence: `${enough ? '' : `Needs at least ${OPENING.spellings} spellings from ${OPENING.readers} readers. `}${ranks}, from ${readers} readers`,
-  }, exact];
+  const classes = [['tanglish', 'Tanglish'], ['typo', 'Typo']] as const;
+  return [
+    ...classes.map(([category, name]) => criterion(
+      `${category}-gain`, `${name}: the lower bound of D − C Hit@5 is above 0`, category, () => {
+        const { estimate, lo, hi } = compareRuns(d, c, category).find((r) => r.metric === 'Hit@5')!.diff;
+        return [lo > 0, `${pct(estimate)} points [${pct(lo)}, ${pct(hi)}]`];
+      })),
+    ...classes.map(([category, name]) => criterion(
+      `${category}-recall`, `${name}: candidate recall is at least ${pct(RECALL)}%`, category, (run) => {
+        const value = candidateRecall(run);
+        return [value >= RECALL, `${pct(value)}%`];
+      })),
+    criterion('negative-rate', `Negative false-confident rate is at most ${pct(FALSE_CONFIDENT)}%`, 'negative', (run) => {
+      const value = negativeFalseConfidentRate(run);
+      const samples = negativeFalseConfidentSamples(run);
+      const [, upper] = wilson(samples.filter((s) => s.value === 1).length, samples.length);
+      return [value <= FALSE_CONFIDENT, `${pct(value)}%, Wilson upper bound ${pct(upper)}%`];
+    }),
+    openingCriterion(byCategory.get('tanglish'), spellings),
+    criterion('exact', 'Exact Tamil Hit@1 is 100%', 'exact', (run) => {
+      const first = run.outcomes.filter((o) => firstAcceptedRank(o) === 1).length;
+      return [first === run.outcomes.length, `${first} of ${run.outcomes.length} at rank 1`];
+    }),
+  ];
 }
 
-export function renderGate(gate: Gate, runs: readonly RunResult[]): string {
+/** Every G3 submission must have an unseen label whose first answer is song 6, line 1 itself. */
+function openingCriterion(tanglish: RunResult | undefined, spellings: readonly Spelling[] | undefined): Criterion {
+  const base = { id: 'opening', text: 'Every opening-line spelling from G3 final reaches Hit@1' };
+  if (!spellings) return { ...base, met: false, evidence: 'No G3 reader submissions given (--g3)' };
+  const first = new Set(tanglish?.outcomes.flatMap(({ label, result }) => {
+    const top = result.status === 'ok' ? result.lines[0] : undefined;
+    return top?.song_number === '6' && top.line_no === 1 ? [label.query] : [];
+  }));
+  const hits = spellings.filter((s) => first.has(s.query)).length;
+  const readers = new Set(spellings.map((s) => s.annotator.trim())).size;
+  const enough = spellings.length >= OPENING.spellings && readers >= OPENING.readers;
+  return {
+    ...base, met: enough && hits === spellings.length,
+    evidence: `${enough ? '' : `Needs at least ${OPENING.spellings} spellings from ${OPENING.readers} readers. `}${hits} of ${spellings.length} G3 spellings at rank 1, from ${readers} readers`,
+  };
+}
+
+export function renderGate(runs: readonly RunResult[], spellings?: readonly Spelling[]): string {
   return [
-    `## ${gate} criteria`,
-    `Measured on unseen, non-alias labels of the ${RULES[gate].split} split. This table does not decide the gate. The advisor and the project owner do.`,
+    '## G4 criteria',
+    'Measured on unseen, non-alias labels of the dev split. This table does not decide the gate. The advisor and the project owner do.',
     table(['Criterion', 'Result', 'Evidence'],
-      gateCriteria(gate, runs).map((c) => [c.text, c.met ? 'Met' : 'Not met', c.evidence])),
+      gateCriteria(runs, spellings).map((c) => [c.text, c.met ? 'Met' : 'Not met', c.evidence])),
   ].join('\n\n');
 }

@@ -21,11 +21,12 @@ Run D is the production search service. Build the WASM first (see the root READM
 
 ```sh
 env -u DATABASE_URL pnpm bench:compare --runs C,D --split dev \
-  --edition <edition-directory> --out benchmarks/thiruppugazh/reports/G4-compare.md
+  --edition <edition-directory> --g3 <reader-submissions.csv> \
+  --out benchmarks/thiruppugazh/reports/G4-compare.md
 env -u DATABASE_URL pnpm bench:report --split dev --edition <edition-directory>
 ```
 
-- `bench:compare` reports metrics per category, the paired D − C difference with McNemar p-values, and whether each G4 criterion is met. A class below its label minimum never meets a criterion.
+- `bench:compare` reports metrics per category, the paired D − C difference with McNemar p-values, and whether each G4 criterion is met. A class below its label minimum never meets a criterion. `--g3` takes the CSV that `pnpm gate:g3` measured. Without it the opening-line criterion is not met.
 - `bench:report` runs A–D and writes `reports/full-<split>-<time>.md` with a `.json` beside it. It reports unseen and alias-served queries separately, tests D against the strongest baseline, and lists labels that got worse since the previous report. The JSON holds label IDs and numbers, without query or lyric text.
 
-The held-out split needs `--split test --final`, plus `PG_TAMIL_FINAL_AUTH` matching an authorization the owner recorded in `specs/changes.md`. It then applies the G8 thresholds.
+Both commands refuse the held-out split, even with a recorded authorization. Final runs need the frozen aliases, which G8 work will add.

@@ -31,8 +31,8 @@ const runs = (d: Pick, c: Pick = l => l.category === 'exact' ? found : miss, set
   [['C', c], ['D', d]].map(([system, pick]) => ({
     system: system as string, outcomes: set.map((l, i) => ({ label: l, result: (pick as Pick)(l, i), ms: 0 })),
   }));
-const status = (r: RunResult[], gate: 'G4' | 'G8' = 'G4') =>
-  Object.fromEntries(gateCriteria(gate, r).map(c => [c.id, c.met]));
+const g3 = opening.map(({ query, annotator }) => ({ query, annotator }));
+const status = (r: RunResult[]) => Object.fromEntries(gateCriteria(r, g3).map(c => [c.id, c.met]));
 
 test('every G4 criterion is met at the dev minima with a clear improvement', () => {
   expect(status(runs(right))).toEqual({
@@ -48,12 +48,12 @@ test('no improvement over C fails both gain criteria', () => {
 test('a gain whose interval reaches 0 is not met, even with a positive average', () => {
   // D finds one typo that C misses, so the average is above 0 and the lower bound is 0.
   const almost: Pick = l => l.id === 'typo0' ? miss : right(l);
-  const [, typo] = gateCriteria('G4', runs(right, almost));
+  const [, typo] = gateCriteria(runs(right, almost), g3);
   expect(typo).toMatchObject({ id: 'typo-gain', met: false });
   expect(typo!.evidence).toContain('0.8 points [0.0,');
 });
 
-test('thresholds are inclusive and G8 is stricter', () => {
+test('thresholds are inclusive', () => {
   // 12 of 120 typo targets lost and 10 of 100 negatives answered: exactly 90% and 10%.
   const edge: Pick = l => {
     const i = Number(/\d+$/.exec(l.id)![0]);
@@ -61,9 +61,8 @@ test('thresholds are inclusive and G8 is stricter', () => {
     return l.category === 'negative' && i < 10 ? hit : right(l);
   };
   expect(status(runs(edge))).toMatchObject({ 'typo-recall': true, 'negative-rate': true });
-  expect(status(runs(edge), 'G8')).toMatchObject({ 'typo-recall': false, 'negative-rate': false });
-  const over: Pick = (l, i) => l.id === 'negative10' ? hit : edge(l, i);
-  expect(status(runs(over))).toMatchObject({ 'negative-rate': false });
+  expect(status(runs((l, i) => l.id === 'typo12' ? miss : edge(l, i)))).toMatchObject({ 'typo-recall': false });
+  expect(status(runs((l, i) => l.id === 'negative10' ? hit : edge(l, i)))).toMatchObject({ 'negative-rate': false });
 });
 
 test('one opening spelling or exact query below rank one fails its criterion', () => {
@@ -74,9 +73,7 @@ test('one opening spelling or exact query below rank one fails its criterion', (
 test('too little evidence never meets a criterion', () => {
   const few = labels.filter(l => l.id !== 'exact0' && l.id !== 'typo0' && l.id !== 'negative0');
   expect(status(runs(right, undefined, few))).toMatchObject({ 'typo-gain': false, 'typo-recall': false, 'negative-rate': false, exact: false, 'tanglish-gain': true });
-  expect(gateCriteria('G4', runs(right, undefined, few)).find(c => c.id === 'exact')!.evidence).toContain('49 of 50');
-  const fourReaders = labels.map(l => l.song_family === '6' && l.annotator === 'r4' ? { ...l, annotator: 'r3' } : l);
-  expect(status(runs(right, undefined, fourReaders))).toMatchObject({ opening: false });
+  expect(gateCriteria(runs(right, undefined, few), g3).find(c => c.id === 'exact')!.evidence).toContain('49 of 50');
   expect(Object.values(status(runs(right, undefined, []))).every(met => met === false)).toBe(true);
 });
 
@@ -85,12 +82,33 @@ test('alias-served labels do not count toward the gate', () => {
   expect(status(runs(right, undefined, served))).toMatchObject({ exact: false });
 });
 
-test('G8 has no opening-line criterion because family 6 stays in dev', () => {
-  expect(status(runs(right), 'G8')).not.toHaveProperty('opening');
+test('labels without an accepted line do not count toward a minimum', () => {
+  const hollow = labels.map(l => l.category === 'tanglish' && l.song_family !== '6' ? { ...l, accept: [] } : l);
+  const result = gateCriteria(runs(right, undefined, hollow), g3);
+  expect(result.find(c => c.id === 'tanglish-gain')).toMatchObject({ met: false, evidence: expect.stringContaining('10 of 150') });
+  expect(result.find(c => c.id === 'tanglish-recall')).toMatchObject({ met: false });
+});
+
+test('the opening criterion covers exactly the G3 submissions', () => {
+  const opened = (r: RunResult[], submissions: typeof g3 | undefined) => gateCriteria(r, submissions).find(c => c.id === 'opening')!;
+  expect(opened(runs(right), undefined)).toMatchObject({ met: false, evidence: expect.stringContaining('--g3') });
+  // Ten good spellings do not make up for a G3 spelling that has no label.
+  expect(opened(runs(right), [...g3, { query: 'unlabelled', annotator: 'r9' }]))
+    .toMatchObject({ met: false, evidence: expect.stringContaining('10 of 11') });
+  // Reader IDs are trimmed as in G3, so this is still four readers.
+  expect(opened(runs(right), g3.map(s => s.annotator === 'r4' ? { ...s, annotator: ' r3 ' } : s)).met).toBe(false);
+  expect(opened(runs(right), g3.slice(1)).met).toBe(false);
+});
+
+test('another accepted line at rank one is not the opening line', () => {
+  const both = labels.map(l => l.id === 'tanglisho0'
+    ? { ...l, accept: [...l.accept, { song_number: '6', line_no: 2, spans: [] }] } : l);
+  const second: SystemResult = { ...hit, lines: [{ song_number: '6', line_no: 2, score: 9500 }, ...hit.lines] };
+  expect(status(runs(l => l.id === 'tanglisho0' ? second : right(l), undefined, both))).toMatchObject({ opening: false, 'tanglish-gain': true });
 });
 
 test('renders met and not met without claiming a gate decision', () => {
-  const md = renderGate('G4', runs(right, right));
+  const md = renderGate(runs(right, right), g3);
   expect(md).toMatch(/^\| .*Tanglish.* \| Not met \|/m);
   expect(md).toMatch(/^\| .*[Ee]xact.* \| Met \|/m);
   expect(md).toContain('does not decide the gate');

@@ -19,6 +19,7 @@
     "neon:latency": "node scripts/neon-latency.ts",
     "pretest:neon": "pnpm --filter @pg-tamil/lib build",
     "test:neon": "node --test scripts/neon-latency.test.ts",
+    "test:pgrx-upgrade": "node --test scripts/pgrx-upgrade.test.ts",
     "labels:from-csv": "node benchmarks/thiruppugazh/labels/tools/src/fromCsv.ts",
     "labels:freeze-check": "node benchmarks/thiruppugazh/labels/tools/src/freezeCheck.ts",
     "labels:kappa": "node benchmarks/thiruppugazh/labels/tools/src/kappa.ts",

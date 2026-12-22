@@ -171,11 +171,12 @@ jobs:
         with:
           tool: wasm-pack@0.15.1
       - run: pnpm install --frozen-lockfile
-      - name: Parity and Run E
+      - name: Parity, Run E, upgrade and downgrade
         run: |
           bindings/wasm/scripts/parity.sh
           pnpm --filter @pg-tamil/lib build
           pnpm --filter @pg-tamil/baselines exec vitest run test/runE.test.ts
+          pnpm test:pgrx-upgrade
         env:
           # The local throwaway credential from docker/compose.yml.
           PG_TAMIL_PGRX_URL: postgres://pgtamil:pgtamil@localhost:54318/pgtamil

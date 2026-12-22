@@ -6,7 +6,7 @@
 [package]
 name = "pg-tamil"
 description = "pg_tamil: Tamil and Tanglish text analysis and line search for PostgreSQL"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.98.1"
 license = "Apache-2.0"

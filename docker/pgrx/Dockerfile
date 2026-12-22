@@ -53,4 +53,8 @@ RUN cargo pgrx package --cargo=--locked --no-default-features --features "pg${PG
 
 # Both images are Debian trixie, so the library links against the same glibc.
 FROM postgres:${PG_MAJOR} AS server
+ARG PG_MAJOR
 COPY --from=package /work/out/usr/ /usr/
+# pgrx packages the upgrade scripts but not the older install scripts, which a
+# rollback needs.
+COPY crates/pg-tamil/sql/pg_tamil--1.0.0.sql /usr/share/postgresql/${PG_MAJOR}/extension/

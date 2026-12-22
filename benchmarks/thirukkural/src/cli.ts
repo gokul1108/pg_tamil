@@ -10,7 +10,7 @@ import { compareNative } from '@pg-tamil/baselines/src/runE.ts';
 import { diagnose } from './diagnose.ts';
 import { loadKural } from './kural.ts';
 import { buildSets, loadSources } from './queries.ts';
-import { rankOf, renderKural } from './report.ts';
+import { rankOf, renderKural, warmUp } from './report.ts';
 
 const WASM = new URL('../../../bindings/wasm/pkg/pg_tamil_wasm_bg.wasm', import.meta.url);
 
@@ -32,9 +32,8 @@ export async function benchKural(out: string, round = 1): Promise<void> {
   const report = await withEdition(manifest, RUNS, async ({ systems, pool }) => {
     const { rows } = await pool.query<{ server_version: string }>('SHOW server_version');
     const runs: RunResult[] = [];
-    // The first queries of a run pay for connections and caches, so they run once untimed.
     for (const system of systems) {
-      await runSystem(system, labels.filter((_, i) => i % 20 === 0));
+      await runSystem(system, warmUp(labels));
       runs.push(await runSystem(system, labels));
     }
     const missed = runs.at(-1)!.outcomes.filter(o => /^roman-couplet-\d/.test(o.label.id) && rankOf(o) !== 1);

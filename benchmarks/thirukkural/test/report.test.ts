@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Label } from '@pg-tamil/harness/src/labels.ts';
 import type { RunResult } from '@pg-tamil/harness/src/run.ts';
-import { renderKural } from '../src/report.ts';
+import { renderKural, warmUp } from '../src/report.ts';
 import { SETS, type QuerySet } from '../src/queries.ts';
 
 const label = (id: string, extra: Partial<Label>): Label => ({
@@ -42,7 +42,7 @@ test('scores a whole kural by its number', () => {
 });
 
 test('counts confident answers to absent lines', () => {
-  expect(row('Wrong answer to a line that is not there', 'Tamil, a line of another work')).toMatch(/\| 1 \| 100\.0% \| \*\*0\.0%\*\* \|$/);
+  expect(row('Wrong answer to a text that is not there', 'Tamil, a line of another work')).toMatch(/\| 1 \| 100\.0% \| \*\*0\.0%\*\* \|$/);
 });
 
 test('lists confident answers of pg_tamil to absent lines', () => {
@@ -66,4 +66,9 @@ test('lists every query pg_tamil did not put first', () => {
   expect(misses).toContain('| l2 | l2 | 2 | 2nd |');
   expect(misses).not.toContain('| l1 |');
   expect(misses).not.toContain('| n1 |');
+});
+
+test('states the real number of warm-up queries', () => {
+  expect(warmUp(labels)).toHaveLength(1);
+  expect(report).toContain('after 1 untimed warm-up queries');
 });

@@ -367,18 +367,28 @@ The owner asked for a benchmark on Project Madurai's Thirukkural. It is an extra
 
 - **Requested by the owner** on 22 December 2026, after the Thirukkural benchmark. A Latin query that runs from one line into the next was accepted only if every word matched exactly. One different spelling, or one word of fewer than three letters, rejected it.
 - **Contract diff.** C10 adds the *approximate crossing*. It uses lines that were already fetched, needs evidence on both of two consecutive lines, and scores 5699 to 5999, always below an exact crossing. No change to C15, schema, stored keys, rules bundle, thresholds or response shapes. Queries with a Tamil word are not affected.
-- **Affected tasks.** T4.3 (ranking), T6.1 and T6.3 (the extension uses the same core). Fixtures `rank-047` to `rank-049` are computed by hand from the contract.
-- **How it was tuned.** On round 1 of the Thirukkural benchmark and half of a set of generated cases. The other half and round 2 were kept apart. After the held-out half had been counted once, the second line was changed to be matched backwards. That limits the work per line and was not a response to any held-out case. All cases were then run again.
+- **Affected tasks.** T4.3 (ranking), T6.1 and T6.3 (the extension uses the same core). Fixtures `rank-047` to `rank-051` are computed by hand from the contract.
+- **Result.** Round 3 of the [Thirukkural benchmark](../benchmarks/thirukkural/README.md) compares before and after on new queries: whole kurals in Tanglish 87.0% to 100%, with two typing mistakes 6.0% to 98.0%. 800 queries without a right answer got the same single wrong answer before and after. Anyone can repeat the figures for the new version with `pnpm bench:kural --round 3 --out <new.md>`. The figures for the old version need the code of commit `a74919e`.
+- These are generated queries. They do not count for G4.
 
-| Generated cases, right song first | Before | After |
+**Review.** GPT 6.3 Astra (high) reviewed CR-15 once and asked for changes: four important and five minor. There was no second round.
+
+- *Common words.* One short or misspelled word was enough to avoid the ubiquitous cap. Each line now needs an exact word of at least four letters that is not ubiquitous.
+- *One line is enough.* A song could get a crossing although one of its lines matched the whole query, for example a refrain or `sing along sing along`. The pair must now score higher than any single line of the song.
+- *Unrelated halves.* The first line of kural 1 with the second line of kural 1103 can still count as kural 1. Two stricter rules were measured on the development half of new cases. Requiring two exact words on each line lost 122 of 610 right kurals and 114 of 952 right songs to avoid one of 2 wrong answers. Counting inexact words at three quarters in the 60% rule lost 12 and 8 and avoided none. So the limits stay, and the benchmark now has a set of mixed kurals.
+- *Claims.* This section said that the figures below could be repeated with round 2, and the benchmark said that nobody had tuned for its text. Both were wrong.
+- *Minor.* A line of another revision between the two lines no longer hides the pair. Skeletons that are not ASCII are refused. The extension checks for cancellation at every word. The warm-up count, the number of aligned lines and the description of neighbouring lines are corrected.
+
+**Exploratory figures.** They come from temporary scripts that are not in the repository, so they cannot be repeated from it. The song cases use the private corpus. "Kept apart" means not looked at until the final rule was chosen.
+
+| Generated cases | Before | After |
 |---|---:|---:|
-| Whole kurals, held out | 867 / 1,091 | 1,085 / 1,091 |
-| The same with two typing mistakes, held out | 24 / 300 | 288 / 300 |
-| Two lines in a row of the 1,338 songs, two mistakes, held out | 48 / 500 | 486 / 500 |
-| Couplets of another work, any confident answer (development and held out) | 0 / 5,939 | 0 / 5,939 |
-| One line each of two kurals, any confident answer (development and held out) | 0 / 597 | 1 / 597 |
+| Whole kurals with two typing mistakes, right kural first, kept apart | 47 / 645 | 616 / 645 |
+| Two lines in a row of the 1,338 songs, two mistakes, right song first, kept apart | 90 / 1,000 | 963 / 1,000 |
+| One line each of two kurals, answered as one kural, kept apart | 0 / 1,500 | 1 / 1,500 |
+| One line each of two songs, answered as one passage, kept apart | 0 / 1,500 | 0 / 1,500 |
+| Random English words, any confident answer, kept apart | 0 / 1,000 | 0 / 1,000 |
+| Couplets of another work, any confident answer | 0 / 5,939 | 0 / 5,939 |
 | The 16,521 cases of the 21 December song benchmark that lost first place | | 0 |
 
-- The one new answer to a mixed query names the kural of its first line, and wrongly lists that kural's second line as support.
-- Of the 16,521 song cases 16,513 gave an identical answer, and the other 8 kept their rank.
-- The song cases use the private corpus and are not in the repository. The kural figures can be repeated with `pnpm bench:kural --round 2`. These are generated queries. They do not count for G4.
+Of the 16,521 song cases 16,516 gave an identical answer, and the other 5 kept their rank.

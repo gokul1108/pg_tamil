@@ -1,6 +1,6 @@
 # Thirukkural benchmark
 
-This checks pg_tamil on a text that nobody tuned it for: the 1,330 kurals, two lines each. It needs only this repository, after the [development setup](../../README.md#development).
+This checks pg_tamil on a second text besides the songs it was built for: the 1,330 kurals, two lines each. One ranking rule, [CR-15](../../specs/changes.md), was developed with it. It needs only this repository, after the [development setup](../../README.md#development).
 
 ```sh
 pnpm db:up
@@ -8,38 +8,43 @@ export DATABASE_URL=postgres://pgtamil:pgtamil@localhost:54317/pgtamil # local t
 pnpm bench:kural --out tmp/kural.md
 ```
 
-It takes about a minute and a half. `--round 2` uses new queries, and no set repeats a query of an earlier round. With `PG_TAMIL_PGRX_URL` set ([how](../../docs/en/benchmarks.md)) it also compares the PostgreSQL extension with the application, which adds about 40 seconds.
+It takes about a minute and a half. `--round 2`, `3` and so on use other queries. No set repeats one of its own queries from an earlier round, but a kural can return in another set or with other mistakes. With `PG_TAMIL_PGRX_URL` set ([how](../../docs/en/benchmarks.md)) it also compares the PostgreSQL extension with the application, which adds about 40 seconds.
 
 ## Result on 22 December 2026
 
-Round 1 found a weak point: pg_tamil gave no confident answer to 47 of 200 whole kurals in Tanglish. Ranking was then changed ([CR-15](../../specs/changes.md)), and round 2 measured the old and the new version on new queries.
+Round 1 found a weak point: pg_tamil gave no confident answer to 47 of 200 whole kurals in Tanglish. Ranking was then changed ([CR-15](../../specs/changes.md)). Round 3 compares the version before the change with the final one on the same queries.
 
-| Query | Queries | [Before](reports/2026-12-22-round-2-before-cr15.md) | [After](reports/2026-12-22-round-2.md) |
+| Query | Queries | [Before](reports/2026-12-22-round-3-before-cr15.md) | [After](reports/2026-12-22-round-3.md) |
 |---|---:|---:|---:|
-| Tamil: full lines, two words, no spaces, or one confused letter | 800 | 100% | 100% |
+| Tamil: full lines, two words, or no spaces | 600 | 100% | 100% |
+| Tamil: one confused letter | 200 | 99.5% | 99.5% |
 | Tamil: the whole kural | 200 | 100% | 100% |
 | Tanglish: one line | 400 | 99.8% | 99.8% |
-| Tanglish: the first two words | 200 | 98.0% | 98.0% |
-| Tanglish: one line with a typing mistake | 200 | 96.5% | 96.5% |
-| **Tanglish: the whole kural** | 200 | 77.0% | **99.0%** |
-| **Tanglish: the whole kural with two typing mistakes** | 200 | 6.5% | **96.0%** |
+| Tanglish: the first two words | 200 | 99.5% | 99.5% |
+| Tanglish: one line with a typing mistake | 200 | 95.0% | 95.0% |
+| **Tanglish: the whole kural** | 200 | 87.0% | **100%** |
+| **Tanglish: the whole kural with two typing mistakes** | 200 | 6.0% | **98.0%** |
 
-The figures are right answers in first place. For 600 queries from another work, both versions gave the same 2 confident answers, which are wrong. The time per search did not change measurably. After the change the extension gave the same response as the application for all 2,800 queries.
+The figures are right answers in first place. For 800 queries with no right answer, both versions gave the same single confident answer, which is wrong. 600 of them come from another work, and 200 join the first line of one kural to the second line of another. The time per search did not change measurably. The extension gave the same response as the application for all 3,000 queries.
 
-The [round 1 report](reports/2026-12-22.md) is from before the change. Its queries were used to develop it, so they are no longer a fair test of whole kurals. The two sets with two typing mistakes and with two lines of the other work were added for round 2.
+Earlier reports:
+
+- [Round 1](reports/2026-12-22.md) is from before the change, and its queries were used to develop it.
+- Round 2 compares [before](reports/2026-12-22-round-2-before-cr15.md) with a [first version](reports/2026-12-22-round-2.md) of the change, which the review then tightened. Whole kurals rose from 77.0% to 99.0% there.
 
 ## What it does not show
 
+- **Round 3 is not an untouched test of whole kurals.** Its queries are new. But totals over nearly all Tanglish kurals were seen while CR-15 was developed.
 - **These are not queries typed by readers.** A script picks lines and makes the mistakes. They do not count towards gate G4.
 - The Tanglish spellings come from another project, so pg_tamil did not write its own test. But they follow one regular system (`Akara Mudhala Ezhuththellaam Aadhi`). Real readers vary more.
-- The Tanglish lines of the other work have no independent spelling, so pg_tamil's own rules spell them.
+- The Tanglish lines of the other work have no independent spelling, so pg_tamil's own rules spell them. Two "neighbouring" lines can have a damaged line between them that was left out.
 - Tamil queries come from the same text that is searched, apart from the set with a confused letter.
 
 ## How right answers are decided
 
 - Twenty second lines occur in two kurals. Both count as right.
 - A two-word phrase is right in every line where it starts at the start of a word, whatever its spacing.
-- The other project always breaks a kural after its fourth word, and Project Madurai sometimes breaks it elsewhere. A kural gives Tanglish line queries only if both editions have the same number of words on each line and at most a quarter of the consonants differ. Whole kurals need the same for the couplet as a whole. This check uses none of pg_tamil's rules or results ([align.ts](src/align.ts)). It keeps 2,478 of 2,660 lines and 1,291 of 1,330 kurals.
+- The other project always breaks a kural after its fourth word, and Project Madurai sometimes breaks it elsewhere. A kural gives Tanglish line queries only if both editions have the same number of words on each line and at most a quarter of the consonants differ. Whole kurals need the same for the couplet as a whole. This check uses none of pg_tamil's rules or results ([align.ts](src/align.ts)). It keeps 2,496 of 2,660 lines (2,478 different ones) and 1,291 of 1,330 kurals.
 
 ## Sources
 

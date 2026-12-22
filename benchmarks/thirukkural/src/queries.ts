@@ -19,7 +19,8 @@ export const SETS = [
   { name: 'tamil-absent', category: 'negative', size: 200, title: 'Tamil, a line of another work (Nālaṭiyār)' },
   { name: 'roman-absent', category: 'negative', size: 200, title: 'Tanglish, a line of another work (Nālaṭiyār)' },
   { name: 'roman-couplet-typo', category: 'cross_line', size: 200, title: 'Tanglish, the whole kural with two typing mistakes' },
-  { name: 'roman-absent-pair', category: 'negative', size: 200, title: 'Tanglish, two lines in a row of another work (Nālaṭiyār)' },
+  { name: 'roman-absent-pair', category: 'negative', size: 200, title: 'Tanglish, two neighbouring lines of another work (Nālaṭiyār)' },
+  { name: 'roman-mixed', category: 'negative', size: 200, title: 'Tanglish, the first line of one kural and the second of another' },
 ] as const satisfies readonly { name: string; category: Label['category']; size: number; title: string }[];
 export type SetName = (typeof SETS)[number]['name'];
 export type QuerySet = (typeof SETS)[number] & { labels: Label[] };
@@ -27,7 +28,7 @@ export type QuerySet = (typeof SETS)[number] & { labels: Label[] };
 export interface Sources {
   /** The two lines of each kural, as another project romanised them. */
   romanised: [string, string][];
-  /** Lines of the Nālaṭiyār with at least three words. */
+  /** Lines of the Nālaṭiyār with at least three words, in order. Damaged lines between them are left out. */
   otherVerse: string[];
 }
 
@@ -168,6 +169,15 @@ export function buildSets(manifest: EditionManifest, { romanised, otherVerse }: 
       const first = otherVerse[i]!;
       return absent.includes(first) && absent.includes(second) ? [{ query: `${romanKey(first)} ${romanKey(second)}` }] : [];
     }),
+    'roman-mixed': random => {
+      const seconds = shuffled(random, romanKurals.filter(l => l.line === 2));
+      return romanKurals.filter(l => l.line === 1).flatMap((first, i) => {
+        const second = seconds[i]!;
+        // Two kurals with a line in common could make a real one.
+        const real = lines.some(l => l.joined === first.joined && lines.some(o => o.song === l.song && o.joined === second.joined));
+        return real ? [] : [{ query: `${first.roman} ${second.roman}` }];
+      });
+    },
   };
 
   return SETS.map((set, n) => {

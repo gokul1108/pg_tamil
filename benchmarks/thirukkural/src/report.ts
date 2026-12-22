@@ -37,6 +37,9 @@ function followUp({ missed, fetched, bothLines, respelled }: Diagnosis): string 
   ]);
 }
 
+/** The first queries of a run pay for connections and caches, so these run once untimed. */
+export const warmUp = <T>(labels: readonly T[]): T[] => labels.filter((_, i) => i % 20 === 0);
+
 /** Output depends only on the arguments. Run D is pg_tamil; the others are baselines. */
 export function renderKural(sets: readonly QuerySet[], runs: readonly RunResult[], environment: unknown, diagnosis?: Diagnosis): string {
   const part = (run: RunResult, set: QuerySet) => {
@@ -61,15 +64,15 @@ export function renderKural(sets: readonly QuerySet[], runs: readonly RunResult[
     '## Right answer first',
     'For a whole kural, the right answer is its number. For every other query it is the line itself.', right(1),
     '## Right answer in the top five', right(5),
-    '## Wrong answer to a line that is not there', 'Lower is better.', summary(sets.filter(isAbsent), negativeFalseConfidentRate),
+    '## Wrong answer to a text that is not there', 'Lower is better.', summary(sets.filter(isAbsent), negativeFalseConfidentRate),
     '## Time per search',
-    'One search at a time, all sets together, after 120 untimed warm-up queries spread over the sets. The runs follow each other, so small differences mean little.', table(['Run', 'p50 ms', 'p95 ms'], runs.map(r => {
+    `One search at a time, all sets together, after ${warmUp(sets.flatMap(s => s.labels)).length} untimed warm-up queries spread over the sets. The runs follow each other, so small differences mean little.`, table(['Run', 'p50 ms', 'p95 ms'], runs.map(r => {
       const ms = r.outcomes.map(o => o.ms).sort((a, b) => a - b);
       return [r.system, percentile(ms, 0.5), percentile(ms, 0.95)];
     })),
     '## Every miss of pg_tamil',
     misses.length ? table(['Id', 'Query', 'Right kural', 'Found'], misses) : 'None.',
-    ...(wrong.length ? ['## Every wrong answer of pg_tamil to an absent line', table(['Id', 'Query', 'Kural given'], wrong)] : []),
+    ...(wrong.length ? ['## Every wrong answer of pg_tamil to an absent text', table(['Id', 'Query', 'Kural given'], wrong)] : []),
     ...(diagnosis ? ['## Follow-up', followUp(diagnosis)] : []),
     '## Details',
     'Intervals are 95%. "Song" means a whole kural here. Hit rates use Wilson intervals. MRR, recall and differences resample kurals. "Cross-line Hit@5" also needs both lines of the kural listed as support. The strongest baseline is the best of A to C on the first metric shown, picked after the run.',

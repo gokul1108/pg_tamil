@@ -126,6 +126,17 @@ describe('the query sets', () => {
       expect(l.accept).toEqual([]);
     }
   });
+
+  test('mixed queries take a first and a second line that no kural has together', () => {
+    const real = (text: string) => text.toLowerCase().replace(/\?$/, '');
+    const pairs = sources.romanised.map(pair => pair.map(real) as [string, string]);
+    for (const l of from(sets, 'roman-mixed')) {
+      expect(pairs.some(([a]) => l.query.startsWith(`${a} `))).toBe(true);
+      expect(pairs.some(([, b]) => l.query.endsWith(` ${b}`))).toBe(true);
+      expect(pairs.some(([a, b]) => l.query === `${a} ${b}`)).toBe(false);
+      expect([l.accept, l.accept_song]).toEqual([[], null]);
+    }
+  });
 });
 
 test('sameWords compares word counts and consonants', () => {

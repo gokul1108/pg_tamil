@@ -631,3 +631,84 @@ fn the_best_pair_of_a_song_wins_and_duplicates_are_ignored() {
         [3, 4]
     );
 }
+
+/// Ranks lines with statistics in which each of `common` is in every one of 100 lines.
+fn crossing_with(common: &[&str], query: &str, candidates: &[Candidate]) -> Ranking {
+    let terms = common.iter().map(|t| ((*t).to_owned(), 100)).collect();
+    let stats = TermStats::new(100, terms).unwrap();
+    let plan = plan_query(query, RulesVersion::V1, &stats).unwrap();
+    rank(&plan, candidates)
+}
+/// A song can also be listed for one of its lines alone.
+fn crosses(r: &Ranking) -> bool {
+    r.songs.iter().any(|s| s.match_kind == MatchKind::CrossLine)
+}
+#[test]
+fn each_line_of_an_approximate_crossing_needs_a_distinctive_word() {
+    let common = ["முருகா", "வேலா"];
+    let refrain = fetched(&["முருகா வேலா", "முருகா வேலா"]);
+    // `a` is too short to be evidence, and `velan` is only close to a common word.
+    for query in [
+        "muruga vela muruga vela",
+        "muruga vela muruga vela a",
+        "muruga velan muruga vela",
+    ] {
+        assert!(
+            !crosses(&crossing_with(&common, query, &refrain)),
+            "{query}"
+        );
+    }
+    // The second line is distinctive, the first is not.
+    let half = fetched(&["முருகா வேலா", PAIR[1]]);
+    let query = "muruga vela ellaa aramun tharum";
+    assert!(crossing_with(&common, query, &half).songs.is_empty());
+    assert_eq!(crossing(query, &half).songs.len(), 1);
+}
+#[test]
+fn a_line_that_matches_as_much_alone_prevents_an_approximate_crossing() {
+    // The first line holds the whole query, so the second adds nothing.
+    let mut lines = fetched(&["முருகா வேலா சரவண பவ", "சரவண பவ"]);
+    for c in &mut lines {
+        (c.branch, c.skeleton_distance_bp, c.variant_index) = (tamil_search::Branch::D, None, None);
+    }
+    assert!(
+        crossing("muruga vela saravana pava", &lines)
+            .songs
+            .is_empty()
+    );
+    let refrain = fetched(&["முருகா வேலா", "முருகா வேலா"]);
+    assert!(!crosses(&crossing("muruga velan muruga vela", &refrain)));
+    let alike = fetched(&["சிங்கார வேலா அலங்கார வேலா", "சிங்கார முகமே அலங்கார அழகே"]);
+    for query in ["sing along sing along", "sing along and sing along"] {
+        assert!(crossing(query, &alike).songs.is_empty(), "{query}");
+    }
+}
+#[test]
+fn an_approximate_crossing_ignores_conflicting_candidates() {
+    // Another revision between the two lines, and a second text for line 2.
+    let mut lines = fetched(&PAIR);
+    let mut stale = lines[0].clone();
+    (stale.line_id, stale.source_revision) = (200, stale.source_revision + 1);
+    lines.insert(1, stale);
+    let mut other = fetched(&["முருகா", "முருகா"]).remove(1);
+    other.line_id = 201;
+    lines.push(other);
+    assert_eq!(
+        crossing(PAIR_QUERY, &lines).songs[0].supporting_line_ids,
+        [100, 101]
+    );
+}
+#[test]
+fn an_approximate_crossing_needs_ascii_skeletons() {
+    // `plan_query` never makes such a plan, but a caller can pass one.
+    let mut plan =
+        plan_query("abcd abcd abcd abcd", RulesVersion::V1, &TermStats::empty()).unwrap();
+    for t in &mut plan.skeleton_variants[0].tokens {
+        t.skeleton = "éé".to_owned();
+    }
+    let mut lines = fetched(&PAIR);
+    for c in &mut lines {
+        c.keys.roman_skeleton = "éééé".to_owned();
+    }
+    assert!(rank(&plan, &lines).songs.is_empty());
+}

@@ -26,6 +26,7 @@ serde-wasm-bindgen = "=0.6.5"
 unicode-normalization = "=0.1.26"
 unicode-properties = { version = "=0.1.5", default-features = false, features = ["general-category"] }
 proptest = "=1.12.0"
+postgres = "=0.19.15"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

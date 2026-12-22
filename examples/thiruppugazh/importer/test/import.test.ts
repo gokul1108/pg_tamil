@@ -160,13 +160,13 @@ test('other-edition has its own copy of song 6', async () => {
   expect(rows).toEqual([{ song_number: '6', original_text: 'முத்தைத்தரு பத்தித் திருநகை' }]);
 });
 
-test('only the first line of song 6 is real in each sample edition', async () => {
-  for (const dir of [sample, join(editions, 'sample-other')]) {
+test('the sample editions mark their real lines, at most two of one song', async () => {
+  for (const [dir, real] of [[sample, [['6', 1], ['6', 2]]], [join(editions, 'sample-other'), [['6', 1]]]] as const) {
     const { songs } = await parseManifest(dir);
     const realLines = songs.flatMap((song) =>
       song.lines.filter((line) => !line.synthetic).map((line) => [song.song_number, line.line_no]),
     );
-    expect(realLines).toEqual([['6', 1]]);
+    expect(realLines).toEqual(real);
   }
 });
 

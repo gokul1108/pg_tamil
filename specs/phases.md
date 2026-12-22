@@ -295,7 +295,7 @@ test('locale gate ascii trigrams are locale independent', async () => {
   | song_number | line_no | kind | text | synthetic |
   |---|---|---|---|---|
   | 6 | 1 | lyric | `முத்தைத்தரு பத்தித் திருநகை` | no |
-  | 6 | 2 | lyric | `அத்திக்கிறை சத்திச் சரவண` | yes |
+  | 6 | 2 | lyric | `அத்திக்கிறை சத்திச் சரவண` | no |
   | 6 | 3 | lyric | `பெருமாளே` | yes |
   | S2 | 1 | lyric | `பள்ளி அறையில் படித்தான்` | yes |
   | S2 | 2 | lyric | `பெருமாளே` | yes |

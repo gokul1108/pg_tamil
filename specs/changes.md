@@ -327,3 +327,13 @@ The plan and T6.1 leave some behaviour open. These are the choices made:
 - Some work had no upper bound or could not be cancelled.
 - Run E did not check spans or the timed answers. The parity adapter did not check that `DETAIL` is canonical.
 - `tamil_candidates` left out some variants of mixed queries, and G6 lacked the details needed to repeat its rehearsal.
+
+## Implementation notes · Phase 8 (22 December 2026)
+
+Built on `phase6/native-extension` with the same standing as phase 6: not merged, and G8 stays open.
+
+- **Sample edition.** The T0.3 table marked line 2 of song 6 as synthetic. It is a genuine line, so the fixture, the table and the test now say so. The sample still holds two real lines of one song, which is the limit until H0. No search output changed.
+- **Ported code.** `trgm.rs` ports part of `pg_trgm`, so [NOTICE](../NOTICE) now carries the PostgreSQL notice.
+- **Example.** `docker/example` runs the app from source with `docker compose`. Only the app's port is published, on 127.0.0.1. The app gets the reader connection and nothing else.
+- **Guides.** The Tamil guide is a draft until a Tamil reader from Q.1 has reviewed it.
+- **Audit.** [docs/licences.md](../docs/licences.md) is complete for code and dependencies. The rows on lyric text and reader spellings wait for the owner (H0, Q.1). CI runs `cargo deny` on both lockfiles.

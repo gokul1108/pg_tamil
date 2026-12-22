@@ -86,11 +86,10 @@ export function serverUrl(): string {
 }
 
 /**
- * Creates an empty UTF-8 database on the DATABASE_URL server, named uniquely so parallel test files
+ * Creates an empty UTF-8 database on `base` (the DATABASE_URL server by default), named uniquely so parallel test files
  * and worktrees never collide. `drop()` removes it.
  */
-export async function testDatabase(): Promise<{ url: string; drop(): Promise<void> }> {
-  const base = serverUrl();
+export async function testDatabase(base = serverUrl()): Promise<{ url: string; drop(): Promise<void> }> {
   const name = `pgtamil_test_${process.pid}_${randomBytes(6).toString('hex')}`;
   const admin = new pg.Client({ connectionString: base });
   await admin.connect();

@@ -1,6 +1,7 @@
 import {
   BUNDLE_SHA256, RULES_VERSION, planQuery, rank,
-  type RankedLine, type RankedSong, type RankStatus,
+  type ByteSpan, type Candidate, type QueryPlanInput, type RankedLine, type RankedSong, type Ranking,
+  type RankStatus, type TermStats,
 } from '../core.ts';
 import { getPool, type Pool } from '../db/client.ts';
 import { loadQueryStats } from '../db/stats.ts';
@@ -25,6 +26,20 @@ export interface SearchResponse {
   suggestions: SearchLine[];
 }
 
+/** Planning and ranking. Production always uses the WASM core; Run E calls the SQL functions (T6.3). */
+export interface SearchEngine {
+  /** The plan without term statistics. Candidate retrieval does not depend on them. */
+  draft(query: string): Promise<QueryPlanInput>;
+  /** Plans again with the statistics and ranks. Spans are UTF-16 into each line's original text. */
+  rank(query: string, stats: TermStats, candidates: Candidate<ByteSpan>[]): Promise<Ranking>;
+}
+
+const wasm: SearchEngine = {
+  draft: async query => analysisValue(planQuery(query, RULES_VERSION, { song_count: 0, terms: [] })),
+  rank: async (query, stats, candidates) =>
+    analysisValue(rank(analysisValue(planQuery(query, RULES_VERSION, stats)), candidates)),
+};
+
 /** The pre-ranking natural keys are for Run D's recall calculation only. */
 export async function searchDetailed(query: string, { edition, signal }: SearchOptions) {
   signal?.throwIfAborted();
@@ -34,18 +49,17 @@ export async function searchDetailed(query: string, { edition, signal }: SearchO
 
 /** The same search on an explicit pool and edition ID. Run D uses it on a disposable database. */
 export async function searchEdition(
-  query: string, { pool, id, edition, signal }: SearchOptions & { pool: Pool; id: number },
+  query: string, { pool, id, edition, signal, engine = wasm }: SearchOptions & { pool: Pool; id: number; engine?: SearchEngine },
 ) {
   signal?.throwIfAborted();
   // Candidate keys are independent of IDF. Fetch both inputs concurrently.
-  const draft = analysisValue(planQuery(query, RULES_VERSION, { song_count: 0, terms: [] }));
+  const draft = await engine.draft(query);
   const [stats, candidates] = await Promise.all([
     loadQueryStats(pool, RULES_VERSION, id, draft.fragments.map(f => f.skeleton)),
     fetchCandidates(pool, draft, RULES_VERSION, id),
   ]);
   signal?.throwIfAborted();
-  const plan = analysisValue(planQuery(query, RULES_VERSION, stats));
-  const ranking = analysisValue(rank(plan, candidates));
+  const ranking = await engine.rank(query, stats, candidates);
 
   // Match the winning revision if different branches observed a concurrent edit.
   const originals = new Map(candidates.map(c => [`${c.line_id}/${c.source_revision}`, c.original_text]));

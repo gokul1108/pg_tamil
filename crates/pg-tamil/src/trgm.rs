@@ -8,6 +8,9 @@
 //! (contrib/pg_trgm/trgm_op.c) without the strict and threshold modes. It
 //! keeps the `float4` arithmetic so the rounding is the same. The test
 //! `word_distance_matches_pg_trgm` compares the two on every supported major.
+//!
+//! `pg_trgm` is part of PostgreSQL, under the PostgreSQL Licence. Its notice
+//! is in the NOTICE file at the repository root.
 
 use std::collections::BTreeMap;
 

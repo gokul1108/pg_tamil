@@ -1,0 +1,18 @@
+# T8.4: `cargo deny check`, for the root workspace and crates/pg-tamil.
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+unused-allowed-license = "allow"
+# Permissive licences only, so the binaries can ship under Apache-2.0.
+allow = ["Apache-2.0", "MIT", "Unicode-3.0", "BSD-3-Clause", "Zlib", "ISC"]
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

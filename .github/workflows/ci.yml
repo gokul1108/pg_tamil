@@ -28,6 +28,12 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # T8.4: licences and advisories of both lockfiles.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo deny check
+      - run: cargo deny --manifest-path crates/pg-tamil/Cargo.toml --config deny.toml check
 
   node:
     runs-on: ubuntu-latest

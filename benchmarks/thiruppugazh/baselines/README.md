@@ -14,3 +14,18 @@ The command accepts only approved development labels with two votes. It validate
 - C uses independent letter transliteration and trigram word distance. It retains up to 100 candidates and accepts similarities of at least 0.50. This cutoff is a local benchmark choice.
 
 Run `pnpm --filter @pg-tamil/baselines test` for a disposable fixture check. The formal G0 report still requires the permitted 20-song pilot, 50 pilot labels and a repeat run from a fresh database.
+
+## Comparison with pg_tamil
+
+Run D is the production search service. Build the WASM first (see the root README). Both commands below read `labels/dev.jsonl`, which `pnpm labels:split` writes from approved labels, and use a disposable database.
+
+```sh
+env -u DATABASE_URL pnpm bench:compare --runs C,D --split dev \
+  --edition <edition-directory> --out benchmarks/thiruppugazh/reports/G4-compare.md
+env -u DATABASE_URL pnpm bench:report --split dev --edition <edition-directory>
+```
+
+- `bench:compare` reports metrics per category, the paired D − C difference with McNemar p-values, and whether each G4 criterion is met. A class below its label minimum never meets a criterion.
+- `bench:report` runs A–D and writes `reports/full-<split>-<time>.md` with a `.json` beside it. It reports unseen and alias-served queries separately, tests D against the strongest baseline, and lists labels that got worse since the previous report. The JSON holds label IDs and numbers, without query or lyric text.
+
+The held-out split needs `--split test --final`, plus `PG_TAMIL_FINAL_AUTH` matching an authorization the owner recorded in `specs/changes.md`. It then applies the G8 thresholds.

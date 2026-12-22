@@ -334,6 +334,15 @@ Built on `phase6/native-extension` with the same standing as phase 6: not merged
 
 - **Sample edition.** The T0.3 table marked line 2 of song 6 as synthetic. It is a genuine line, so the fixture, the table and the test now say so. The sample still holds two real lines of one song, which is the limit until H0. No search output changed.
 - **Ported code.** `trgm.rs` ports part of `pg_trgm`, so [NOTICE](../NOTICE) now carries the PostgreSQL notice.
-- **Example.** `docker/example` runs the app from source with `docker compose`. Only the app's port is published, on 127.0.0.1. The app gets the reader connection and nothing else.
+- **Example.** `docker/example` runs the app from source with `docker compose`. Only the app's port is published, on 127.0.0.1. The app gets the reader connection, its image holds no password file, and its network reaches only PgBouncer.
 - **Guides.** The Tamil guide is a draft until a Tamil reader from Q.1 has reviewed it.
 - **Audit.** [docs/licences.md](../docs/licences.md) is complete for code and dependencies. The rows on lyric text and reader spellings wait for the owner (H0, Q.1). CI runs `cargo deny` on both lockfiles.
+
+**Review.** GPT 6.3 Astra (high) reviewed phase 8 once and asked for changes: seven important and eight minor. All fifteen are fixed. There was no second round.
+
+- The example's app image contained the compose file with the owner password, and the app could reach PostgreSQL directly.
+- An import that stopped before its statistics were built was never completed by the example's setup.
+- The upgrade test compared only with the current Rust code. It now checks Rust against the hand-derived fixtures first, and fixed answers for the three functions without parity fixtures.
+- The operations guide mixed up rolling back SQL objects and rolling back the library. Going back to an older library is still untested, because there is no earlier release.
+- An unknown profile was repeated in the error whatever its size. While fixing this we found the same with JSON names, so all messages are now cut at 300 bytes.
+- The guides and the audit had wrong or too broad statements on `NULL`, volatility, limits, Neon approval, benchmark reports and rate limits.

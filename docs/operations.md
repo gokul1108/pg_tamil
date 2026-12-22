@@ -13,23 +13,39 @@ SELECT extversion FROM pg_extension WHERE extname = 'pg_tamil';
 
 Creating it needs a superuser. Its functions run for any role. They read no tables and change nothing.
 
+## Two parts
+
+The extension has SQL objects in each database and one library file (`pg_tamil.so`) on the server. Every version uses the same file name, so **the library is always the one that was installed last**, whatever `extversion` says.
+
 ## Upgrade
 
-1. Install the new files on the server. The new library works with the SQL objects of the old version.
-2. In each database that has the extension, run `ALTER EXTENSION pg_tamil UPDATE;`.
-3. Reconnect. Open sessions keep the old library until they end.
+1. Install the new files on the server. Replace the library with a new file, as package managers and `install` do. Do not write into the old file, as a plain `cp` does: sessions that have it loaded can crash.
+2. In each database that has the extension, run `ALTER EXTENSION pg_tamil UPDATE;`. The new library also works with the SQL objects of the old version, so there is no hurry.
+3. Replace the open connections. A session keeps the library it has loaded until it ends. With PgBouncer, run `RECONNECT;` on its admin console, because the connections it holds to the server outlive those of the clients. Restarting PostgreSQL also does it.
 
-An upgrade never changes the output of a rules version that has shipped, so stored keys, generated columns and indexes stay valid and need no rebuild. Version 1.0.1 changes no SQL object. It exists to prove this path.
+An upgrade never changes what a released rules version returns for keys, plans and ranking, so stored keys, generated columns and indexes stay valid and need no rebuild. Version 1.0.1 changes no SQL object. It exists to prove this path.
 
 ## Roll back
 
-PostgreSQL has no downgrade command. Reinstall the older version:
+First decide which part has the problem.
+
+**The library.** Reinstalling an older SQL version does not bring the older code back. Install the files of the older release again and replace the connections as above, or start the older Docker image. If the SQL objects are newer than that release, roll those back first.
+
+**The SQL objects.** There is no downgrade script, so reinstall the older version:
 
 ```sql
+-- Note these first. Removing the extension loses them.
+SELECT extnamespace::regnamespace FROM pg_extension WHERE extname = 'pg_tamil';
+SELECT p.oid::regprocedure, p.proacl FROM pg_proc p
+JOIN pg_depend d ON d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+JOIN pg_extension e ON d.refclassid = 'pg_extension'::regclass AND d.refobjid = e.oid
+WHERE e.extname = 'pg_tamil' AND p.proacl IS NOT NULL;
+
 BEGIN;
 DROP EXTENSION pg_tamil;
-CREATE EXTENSION pg_tamil VERSION '1.0.0';
+CREATE EXTENSION pg_tamil SCHEMA public VERSION '1.0.0'; -- the schema from above
 COMMIT;
+-- Then repeat your own GRANT and REVOKE statements.
 ```
 
 `DROP EXTENSION` stops with an error if a generated column, index or view uses one of the functions. Drop those objects first and create them again afterwards. **Do not use `CASCADE`** to get past the error: it deletes the generated columns and indexes without asking.
@@ -38,7 +54,9 @@ The server needs `pg_tamil--1.0.0.sql` in its extension directory. The Docker im
 
 ## What is tested
 
-`pnpm test:pgrx-upgrade` runs in CI on all three majors. It installs 1.0.0, stores keys in a generated column and an index, upgrades, and rolls back. At each step it compares every parity fixture with native Rust, byte for byte. It also checks that an upgraded database has exactly the functions of a fresh install.
+`pnpm test:pgrx-upgrade` runs in CI on all three majors. It installs 1.0.0, stores keys in a generated column and an index, upgrades, and rolls back. It first checks native Rust against the hand-derived fixtures. At each step it then compares every parity fixture with native Rust, byte for byte, and checks fixed answers for the functions those fixtures do not cover. It also checks that an upgraded database has exactly the functions of a fresh install.
+
+This covers the SQL objects only. The same library is used throughout, because no earlier release exists. Going back to an older library has not been tested.
 
 ## Deferred
 

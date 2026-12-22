@@ -27,15 +27,17 @@ Search quality is measured on a licensed edition and on queries that people revi
 |---|---|
 | A | PostgreSQL substring search |
 | B | PostgreSQL full-text search |
-| C | A common transliteration with trigram similarity |
+| C | A separate letter-by-letter transliteration with trigram matching. It does not use pg_tamil |
 | D | pg_tamil in the application |
-| E | pg_tamil in the database |
+| E | pg_tamil with planning and ranking in the database. The application still runs the search queries |
 
 ```sh
 pnpm labels:validate <labels.jsonl> --edition <edition>
-pnpm bench:baselines --edition <edition> --labels <labels.jsonl> --out <new.md>          # A, B and C
-pnpm bench:compare --runs C,D --split dev --edition <edition> --out <new.md>
+pnpm bench:baselines --edition <edition> --labels <labels.jsonl> --out <baselines.md>          # A, B and C
+pnpm bench:compare --runs C,D --split dev --edition <edition> --out <compare.md>
 ```
+
+`--split dev` always reads `benchmarks/thiruppugazh/labels/dev.jsonl`. Each command refuses to overwrite a report.
 
 The labelled queries come in two parts. `dev` is for improving the search. `test` stays closed until one final run that the project owner approves, because a test that has been looked at no longer tests anything. The commands refuse to open it.
 
@@ -45,6 +47,6 @@ The labelled queries come in two parts. `dev` is for improving the search. `test
 - **False confident**: how often the search gives an answer to a query that has none. Lower is better.
 - **p50** and **p95**: half, or 95%, of the searches were at least this fast. Compare them only when they come from the same machine and run.
 
-A report also has checksums of the songs, the labels and the rules. Compare two reports only if the songs and labels are the same.
+`bench:compare` prints checksums of the songs, the labels and the rules, `bench:baselines` those of the songs and labels, and `bench:native` that of the songs. Compare two reports only if the songs and labels are the same.
 
 The [local reports](../benchmarks/sabha-local.md) used generated queries on a private corpus. They helped development. They do not show how well the search serves real readers.

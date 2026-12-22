@@ -22,7 +22,7 @@ Issues are public. Leave out anything personal.
 | A mistake in the text of an edition | The text is corrected and its keys are rebuilt | The maintainer of the edition, against the printed source |
 | A spelling that people use for one line only | An **alias** for that line. The app has a review page for proposing and approving one | A reviewer who reads Tamil |
 | A spelling habit that applies to all Tamil text | A new **rule** | The project owner, with a Tamil reader |
-| A wrong result with no clear cause | It joins the test queries, so a later change can be measured against it | Two reviewers who do not see each other's answer |
+| A wrong result with no clear cause | With your permission, it can become a development test, so that a later change does not repeat it. It is never used for the final evaluation, because it is public | Two reviewers who do not see each other's answer |
 
 The Correct and Wrong buttons in the app only record an opinion for later review. They do not change the search.
 

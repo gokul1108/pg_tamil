@@ -27,7 +27,7 @@ docker compose -f docker/example/compose.yml up --build
 
 Open <http://localhost:3000> and search for `muthai tharu pathi`. If port 3000 is taken, put `APP_PORT=3400` in front of the command and open that port.
 
-The example has five short songs, most of them made up for testing. It runs PostgreSQL 17 with the extension, PgBouncer and the search app. Its passwords are for a demonstration on one machine, so do not deploy it.
+The example has five short songs, most of them made up for testing. It runs PostgreSQL 17 with the extension, PgBouncer and the search app. Its passwords are public, so use it only on your own machine and do not deploy it.
 
 To try the SQL functions on the same database:
 
@@ -45,15 +45,15 @@ docker compose -f docker/example/compose.yml down -v
 
 | | In the application (WASM) | In the database (extension) |
 |---|---|---|
-| Runs on | Any PostgreSQL 17 with `pg_trgm`, `btree_gin` and `btree_gist`, including Neon | A PostgreSQL 16, 17 or 18 server you can install files on |
+| Runs on | PostgreSQL 17 with `pg_trgm`, `btree_gin` and `btree_gist`, and a database that passes `pnpm locale-gate`. Neon should, but we have not checked it live yet | A PostgreSQL 16, 17 or 18 server you can install files on |
 | Use it for | The search app and its API | Your own SQL, reports and generated columns |
 
-Both give the same results, byte for byte. Start with the application.
+Both use the same core. On every test fixture they give the same keys, plans and rankings. Only the units of highlight positions differ. Start with the application.
 
 ## Search your own songs
 
 1. Copy the layout of [the sample edition](../../fixtures/editions/sample): a `manifest.json` and one JSON file per song. Fill in `licence_terms` truthfully. You need the right to use the text.
-2. Set up a database and its roles as in the [Neon guide](../neon.md#initialize-and-verify). It works on any PostgreSQL 17.
+2. Set up a database and its roles as in the [Neon guide](../neon.md#initialize-and-verify). The steps are the same on your own PostgreSQL 17. The locale check must pass.
 3. Import it with the writer connection in `DATABASE_URL_WRITER`:
 
    ```sh

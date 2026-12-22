@@ -15,10 +15,10 @@ import {
 import type { RunResult } from './run.ts';
 import { clusteredBootstrap, wilson, type BootstrapOptions } from './stats.ts';
 
-const BOOTSTRAP: Required<BootstrapOptions> = { iters: 10000, seed: 42, alpha: 0.05 };
-const DASH = '—';
+export const BOOTSTRAP: Required<BootstrapOptions> = { iters: 10000, seed: 42, alpha: 0.05 };
+export const DASH = '—';
 
-const pct = (x: number) => (x * 100).toFixed(1);
+export const pct = (x: number) => (x * 100).toFixed(1);
 
 /** A 0/1 metric as `p% [lo, hi]` with a Wilson interval. */
 function proportionCell(samples: readonly Sample[]): string {
@@ -40,12 +40,21 @@ function bootstrapCell(samples: readonly Sample[], asPercent: boolean): string {
   return `${f(r.estimate)}${asPercent ? '%' : ''} [${f(r.lo)}, ${f(r.hi)}]`;
 }
 
-function table(header: string[], rows: string[][]): string {
+export function table(header: string[], rows: string[][]): string {
   const line = (cells: string[]) => `| ${cells.join(' | ')} |`;
   return [line(header), line(header.map(() => '---')), ...rows.map(line)].join('\n');
 }
 
-function categorySection(cat: Category, runs: readonly RunResult[]): string {
+/**
+ * One category's table. `hitInterval` picks the interval for the hit rates. The
+ * negative rate always uses Wilson, since every negative label is its own family.
+ */
+export function categorySection(
+  cat: Category,
+  runs: readonly RunResult[],
+  hitInterval: 'wilson' | 'clustered' = 'wilson',
+): string {
+  const hitCell = (s: readonly Sample[]) => (hitInterval === 'wilson' ? proportionCell(s) : bootstrapCell(s, true));
   const subs = runs.map((r) => ({ system: r.system, run: splitByCategory(r).get(cat) }));
   if (cat === 'negative') {
     const rows = subs.map(({ system, run }) => {
@@ -61,10 +70,10 @@ function categorySection(cat: Category, runs: readonly RunResult[]): string {
     const row = [
       system,
       String(run.outcomes.length),
-      proportionCell(hitAtSamples(run, 1)),
-      proportionCell(hitAtSamples(run, 5)),
+      hitCell(hitAtSamples(run, 1)),
+      hitCell(hitAtSamples(run, 5)),
       bootstrapCell(mrrSamples(run), false),
-      proportionCell(songHitAtSamples(run, 5)),
+      hitCell(songHitAtSamples(run, 5)),
       bootstrapCell(candidateRecallSamples(run), true),
     ];
     if (cat === 'ambiguous') row.push(bootstrapCell(ambiguousRecallAt5Samples(run), true));
@@ -73,9 +82,14 @@ function categorySection(cat: Category, runs: readonly RunResult[]): string {
   return table(header, rows);
 }
 
+/** Categories with at least one label in any run, in C17 order. */
+export function presentCategories(runs: readonly RunResult[]): Category[] {
+  return CATEGORIES.filter((c) => runs.some((r) => r.outcomes.some((o) => o.label.category === c)));
+}
+
 /** Renders the report. Output depends only on the runs (no clock, fixed seed). */
 export function renderReport(runs: readonly RunResult[]): string {
-  const present = CATEGORIES.filter((c) => runs.some((r) => r.outcomes.some((o) => o.label.category === c)));
+  const present = presentCategories(runs);
   const parts = [
     '# Thiruppugazh benchmark report',
     '',

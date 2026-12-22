@@ -195,6 +195,24 @@ export async function loadLabels(path: string, opts: LoadLabelsOptions = {}): Pr
   return labels;
 }
 
+/**
+ * Loads a whole evaluation split for a report CLI. The held-out split also needs
+ * the explicit `--final` flag, on top of the authorization `loadLabels` checks.
+ */
+export async function loadSplit(
+  split: Split,
+  { dir, final = false, ...opts }: Pick<LoadLabelsOptions, 'env' | 'changesPath'> & { dir?: string; final?: boolean } = {},
+): Promise<Label[]> {
+  if (split === 'test' && !final) throw new Error('refusing the held-out split without --final');
+  if (split !== 'test' && final) throw new Error('--final applies only to the held-out split');
+  const path = labelsPath(split, dir);
+  const labels = await loadLabels(path, opts);
+  if (labels.length === 0) throw new Error(`${path}: no labels`);
+  const stray = labels.find((l) => l.split !== split);
+  if (stray) throw new Error(`${path}: label ${stray.id} belongs to split ${stray.split}`);
+  return labels;
+}
+
 async function assertFinalRunAuthorized(
   path: string,
   env: Record<string, string | undefined>,

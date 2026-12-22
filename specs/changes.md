@@ -287,3 +287,15 @@ and the two-model review directive. Human sign-off and evidence requirements rem
 - **Contract diff.** C10 adds source-confirmed spelling repairs and independent literal evidence. C15 allows two parallel KNN batches with a single global merge, selects winners before payload lookup, and uses separate compact and skeleton scans for D. No schema, public API, persisted key or confidence threshold change.
 - **Affected tasks.** T4.2a–b, T4.3, T4.4a–b and G3 retrieval. Recheck ordered candidates, repeated-fragment eligibility, native/WASM parity, local stress tests and negative controls.
 - **Review.** GPT-6.3 Astra high recommended retaining exact openings and bounded word-level confirmation. Review identified the need to count distinct fragment indices, preserve the original Roman segmentation and measure shared anchors by matched query length. These checks are covered by regression tests. This change does not decide a formal gate.
+
+## Implementation notes · T4.5 and T5.4 (22 December 2026)
+
+The owner asked for the code of both tasks before their data inputs exist, and to stop at G4. Phase 6 stays closed. No contract changes.
+
+- **Run D.** `searchDetailed` resolves its edition and pool from the environment. It now delegates to `searchEdition(query, { pool, id, edition })`, which Run D calls directly on a disposable database. Both use the same search code. `runD` therefore takes `(pool, editionId, editionCode)`.
+- **CLI location.** The report itself is in `harness/src/fullReport.ts` as specified. The `bench:report` command is in `baselines/src/fullReport.ts`, because the harness cannot depend on the runs without a package cycle.
+- **Extra arguments.** Both commands need `--edition <dir>`. `bench:compare` also needs `--out <new.md>`. Neither overwrites a report.
+- **Too little evidence.** A G4 criterion is "Not met" when its class has fewer unseen labels than the C17 minimum. Only labels the metric can measure count. The opening-line criterion takes the G3 reader CSV through `--g3`, needs the G3 minimum of 10 spellings from 5 readers, and checks that each one puts song 6, line 1 itself first.
+- **Cross-line queries.** They are correct when the song is right and its supporting lines include every expected line (plan §6). Song Hit@5 is still shown.
+- **Final runs are refused for now.** Reports run on a fresh import, which has no approved aliases. G8 must score with the frozen aliases, because an alias can turn a correct abstention into a confident wrong answer. Even an authorized `--split test --final` therefore stops before scoring. Before G8, add: a frozen alias file that is checked and loaded, the G8 thresholds, the research targets, and the corpus, alias, bundle and code hashes in one report from one run.
+- **Review.** One GPT-6.3 Astra high run returned CHANGES with eight important findings and one minor. The main session fixed six. The two G8 findings are covered by the refusal above. The minor one is deferred: a parse error on the operator's own terminal can quote part of a malformed label.

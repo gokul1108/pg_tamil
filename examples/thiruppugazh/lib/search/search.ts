@@ -2,7 +2,7 @@ import {
   BUNDLE_SHA256, RULES_VERSION, planQuery, rank,
   type RankedLine, type RankedSong, type RankStatus,
 } from '../core.ts';
-import { getPool } from '../db/client.ts';
+import { getPool, type Pool } from '../db/client.ts';
 import { loadQueryStats } from '../db/stats.ts';
 import { analysisValue } from '../db/write.ts';
 import { fetchCandidates } from './candidates.ts';
@@ -29,8 +29,14 @@ export interface SearchResponse {
 export async function searchDetailed(query: string, { edition, signal }: SearchOptions) {
   signal?.throwIfAborted();
   const id = await resolveEdition(edition);
+  return searchEdition(query, { pool: getPool('reader'), id, edition, signal });
+}
+
+/** The same search on an explicit pool and edition ID. Run D uses it on a disposable database. */
+export async function searchEdition(
+  query: string, { pool, id, edition, signal }: SearchOptions & { pool: Pool; id: number },
+) {
   signal?.throwIfAborted();
-  const pool = getPool('reader');
   // Candidate keys are independent of IDF. Fetch both inputs concurrently.
   const draft = analysisValue(planQuery(query, RULES_VERSION, { song_count: 0, terms: [] }));
   const [stats, candidates] = await Promise.all([

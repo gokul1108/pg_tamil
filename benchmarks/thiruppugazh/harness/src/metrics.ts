@@ -90,6 +90,20 @@ export function songHitAt(run: RunResult, k: number): number {
   return mean(songHitAtSamples(run, k));
 }
 
+/**
+ * One sample per `cross_line` label: 1 if a song among the first k is the
+ * expected one and its supporting lines include every expected line.
+ */
+export function crossLineHitAtSamples(run: RunResult, k: number): Sample[] {
+  return run.outcomes.flatMap((o) => {
+    const expected = o.label.accept_song;
+    if (o.label.category !== 'cross_line' || !expected) return [];
+    const hit = rankedSongs(o.result).slice(0, k).some((s) => s.song_number === expected.song_number
+      && expected.supporting_lines.every((line) => s.supporting_lines.includes(line)));
+    return [sample(o, hit ? 1 : 0)];
+  });
+}
+
 /** One sample per accepted line: 1 if it is among the pre-ranking candidates. */
 export function candidateRecallSamples(run: RunResult): Sample[] {
   const out: Sample[] = [];

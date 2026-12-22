@@ -17,8 +17,10 @@
   "dependencies": {
     "@pg-tamil/harness": "workspace:0.1.0",
     "@pg-tamil/importer": "workspace:0.1.0",
+    "@pg-tamil/label-tools": "workspace:0.1.0",
+    "@pg-tamil/lib": "workspace:0.1.0",
     "@pg-tamil/sql": "workspace:0.1.0",
-    "pg": "8.23.1",
-    "@pg-tamil/label-tools": "workspace:0.1.0"
+    "@pg-tamil/wasm": "workspace:0.1.0",
+    "pg": "8.23.1"
   }
 }

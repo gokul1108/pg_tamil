@@ -40,8 +40,20 @@ impl TermStats {
     /// `roman_skeleton(roman_key(term))`. Returns `StatsInvalid` when any df
     /// is 0 or exceeds N. Never panics.
     pub fn new(song_count: u32, terms: Vec<(String, u32)>) -> Result<Self, AnalysisError> {
+        Self::new_polled(song_count, terms, &mut || {})
+    }
+
+    /// [`TermStats::new`], calling `poll` before the work on each term, like
+    /// `rank_polled`. `poll` cannot change the result.
+    #[doc(hidden)]
+    pub fn new_polled(
+        song_count: u32,
+        terms: Vec<(String, u32)>,
+        poll: &mut dyn FnMut(),
+    ) -> Result<Self, AnalysisError> {
         let mut max_df_by_skeleton: BTreeMap<String, u32> = BTreeMap::new();
         for (term, df) in &terms {
+            poll();
             let df = *df;
             if df == 0 || df > song_count {
                 return Err(AnalysisError::StatsInvalid);

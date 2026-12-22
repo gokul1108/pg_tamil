@@ -1,8 +1,8 @@
 //! C10 line and song ranking. Scores are integer basis points.
 use crate::{
     AliasMatch, Branch, Candidate, Evidence, MatchKind, QueryPlan, RankStatus, RankedLine,
-    RankedSong, Ranking, Tier, Verified, align::find_compact, approx, compact_ascii_indexed,
-    verify,
+    RankedSong, Ranking, Tier, Variant, Verified, align::find_compact, approx,
+    compact_ascii_indexed, verify,
 };
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -312,6 +312,17 @@ pub fn rank(plan: &QueryPlan, candidates: &[Candidate]) -> Ranking {
 #[doc(hidden)]
 pub fn rank_polled(plan: &QueryPlan, candidates: &[Candidate], poll: &mut dyn FnMut()) -> Ranking {
     ranked(plan, candidates, poll).0
+}
+
+/// The variant and trigram distance that [`rank`] charged an approximate hit
+/// for. A verified repair has no distance. For `tamil_explain_match`.
+#[doc(hidden)]
+pub fn approximate_charge<'a>(
+    plan: &'a QueryPlan,
+    candidate: &Candidate,
+) -> Option<(&'a Variant, Option<u16>)> {
+    let variant = plan.skeleton_variants.get(candidate.variant_index?)?;
+    approx::score(plan, candidate, variant).map(|a| (a.variant, a.distance))
 }
 
 /// Give span adapters the source selected by the same C10 tie-breaks as the

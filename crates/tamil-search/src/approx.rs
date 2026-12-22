@@ -436,13 +436,22 @@ fn highlights(line: &str, hits: &[Range<usize>], version: RulesVersion) -> Vec<B
     spans
 }
 
-pub(crate) struct Approx {
+pub(crate) struct Approx<'a> {
     pub score: u16,
     pub spans: Vec<ByteSpan>,
     pub evidence: Vec<Evidence>,
+    /// The variant whose cost is in `score`. A repair can win with another
+    /// variant than the one that retrieved the line.
+    pub variant: &'a Variant,
+    /// The trigram distance in `score`. A repair is not charged for it.
+    pub distance: Option<u16>,
 }
 
-pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) -> Option<Approx> {
+pub(crate) fn score<'a>(
+    plan: &'a QueryPlan,
+    candidate: &Candidate,
+    variant: &'a Variant,
+) -> Option<Approx<'a>> {
     let version = RulesVersion::try_from(plan.rules_version).ok()?;
     let distance = candidate.skeleton_distance_bp?;
     let text = candidate.keys.roman_skeleton.as_bytes();
@@ -519,10 +528,12 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
             .iter()
             .filter(|v| v.tokens.len() == n as usize)
             .find_map(|v| {
-                repaired_prefix(v, candidate).or_else(|| {
-                    mixed_prefix(v, candidate)
-                        .map(|span| (span, 6899u16.saturating_sub(v.cost / 3)))
-                })
+                repaired_prefix(v, candidate)
+                    .or_else(|| {
+                        mixed_prefix(v, candidate)
+                            .map(|span| (span, 6899u16.saturating_sub(v.cost / 3)))
+                    })
+                    .map(|(span, score)| (span, score, v))
             })
     } else {
         None
@@ -592,13 +603,12 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
             ubiquitous = plan.fragments.iter().all(|f| f.ubiquitous);
             rare = plan.fragments.iter().any(|f| f.idf_bp >= 9000);
         } else if variant.cost > 0
-            && plan
-                .skeleton_variants
-                .first()
-                .is_some_and(|v| v.cost == 0 && verifies(v))
+            && let Some(literal) = plan.skeleton_variants.first()
+            && literal.cost == 0
+            && verifies(literal)
         {
             // Independent literal evidence, without the selected spelling's distance.
-            prefix = Some((0..text.len(), 6000));
+            prefix = Some((0..text.len(), 6000, literal));
         }
     }
     if hits.is_empty() && prefix.is_none() {
@@ -683,9 +693,11 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
     if weak || uncertain_tamil || (short_tamil_edit && distance > 3000 && n >= 2) {
         score = score.min(plan.accept_threshold.saturating_sub(1));
     }
-    if let Some((span, recovered)) = prefix
+    let mut charged = (variant, Some(distance));
+    if let Some((span, recovered, repaired)) = prefix
         && (hits.is_empty() || recovered > score)
     {
+        charged = (repaired, None);
         hits = vec![span];
         score = recovered;
         ord = 10_000;
@@ -707,6 +719,8 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
         score,
         evidence,
         spans: highlights(&candidate.original_text, &hits, version),
+        variant: charged.0,
+        distance: charged.1,
     })
 }
 

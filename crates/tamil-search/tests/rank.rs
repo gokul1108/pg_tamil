@@ -507,3 +507,13 @@ fn rank_polled_polls_every_loop_and_matches_rank() {
     }
     assert!(second_loop);
 }
+
+// Building statistics is the other long loop that a caller can ask for.
+#[test]
+fn term_stats_new_polled_polls_every_term_and_matches_new() {
+    let terms = vec![("முருகன்".to_owned(), 2), ("vel".to_owned(), 1)];
+    let mut polls = 0;
+    let got = TermStats::new_polled(3, terms.clone(), &mut || polls += 1);
+    assert_eq!(got, TermStats::new(3, terms));
+    assert_eq!(polls, 2);
+}

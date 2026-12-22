@@ -36,4 +36,4 @@ pub use types::{
 
 mod approx;
 mod rank;
-pub use rank::{rank, rank_polled, rank_with_sources};
+pub use rank::{approximate_charge, rank, rank_polled, rank_with_sources};

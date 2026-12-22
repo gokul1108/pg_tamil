@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use tamil_search::{
-    Branch, Candidate, Evidence, MatchKind, QueryPlan, TermStats, Tier, Variant, VariantKind,
+    Branch, Candidate, Evidence, MatchKind, QueryPlan, TermStats, Tier, VariantKind,
 };
 
 use crate::error::SqlError;
@@ -37,25 +37,27 @@ struct Penalties {
     variant: String,
     variant_kind: VariantKind,
     variant_cost: u16,
-    skeleton_distance_bp: u16,
+    /// `None` when a verified repair set the score: it has no distance.
+    skeleton_distance_bp: Option<u16>,
 }
 
 /// The variant Branch C would retrieve the line with: the nearest, then the
 /// first in plan order (C15).
-fn nearest<'a>(plan: &'a QueryPlan, skeleton: &str) -> Option<(usize, u16, &'a Variant)> {
+fn nearest(plan: &QueryPlan, skeleton: &str) -> Option<(u16, usize)> {
     if !plan.fuzzy_enabled {
         return None;
     }
     plan.skeleton_variants
         .iter()
         .enumerate()
-        .map(|(i, v)| (i, word_distance_bp(&v.text, skeleton), v))
-        .min_by_key(|&(i, distance, _)| (distance, i))
+        .map(|(i, v)| (word_distance_bp(&v.text, skeleton), i))
+        .min()
 }
 
-/// Ranks the single line exactly as search would, with no term statistics.
-/// Aliases and matches that cross two lines need the database, so they are
-/// not covered.
+/// Ranks the line as if search had retrieved it, with no term statistics. It
+/// does not say whether search would retrieve it: that depends on the other
+/// lines (C15). Aliases and matches that cross two lines are not covered. The
+/// line is not taken to open its song, so it gets no bonus for that (C10).
 pub fn explain(line: &str, query: &str, v: RulesVersion) -> Result<Explanation, SqlError> {
     let plan = tamil_search::plan_query(query, v, &TermStats::empty())?;
     let keys = tamil_search::line_keys(line, v)?;
@@ -64,15 +66,16 @@ pub fn explain(line: &str, query: &str, v: RulesVersion) -> Result<Explanation, 
         line_id: 1,
         song_id: 1,
         song_number: String::new(),
-        line_no: 1,
+        line_no: 2,
         source_revision: 1,
         original_text: line.to_owned(),
         keys,
         branch: if near.is_some() { Branch::C } else { Branch::A },
-        skeleton_distance_bp: near.map(|(_, distance, _)| distance),
-        variant_index: near.map(|(i, _, _)| i),
+        skeleton_distance_bp: near.map(|(distance, _)| distance),
+        variant_index: near.map(|(_, i)| i),
         alias: None,
     };
+    let charge = tamil_search::approximate_charge(&plan, &candidate);
     let ranking = tamil_search::rank(&plan, &[candidate]);
     let accepted = !ranking.results.is_empty();
     let hit = ranking
@@ -80,9 +83,9 @@ pub fn explain(line: &str, query: &str, v: RulesVersion) -> Result<Explanation, 
         .into_iter()
         .chain(ranking.suggestions)
         .next();
-    let penalties = match (&hit, near) {
-        (Some(h), Some((_, distance, variant))) if h.tier == Tier::Approximate => Some(Penalties {
-            variant: variant_text(variant),
+    let penalties = match (&hit, charge) {
+        (Some(h), Some((variant, distance))) if h.tier == Tier::Approximate => Some(Penalties {
+            variant: variant_text(&plan, variant),
             variant_kind: variant.kind,
             variant_cost: variant.cost,
             skeleton_distance_bp: distance,

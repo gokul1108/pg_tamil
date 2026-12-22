@@ -10,6 +10,7 @@
 
 mod error;
 mod explain;
+mod json;
 mod scalars;
 mod trgm;
 
@@ -22,6 +23,7 @@ use tamil_core::{AnalysisError, RulesVersion};
 use tamil_search::{Candidate, QueryPlan, TermStats, Variant};
 
 use error::{SqlError, invalid, or_raise};
+use json::JsonArg;
 use scalars::Positions;
 
 pg_module_magic!(name, version);
@@ -40,11 +42,23 @@ fn wire_name<T: Serialize>(value: &T) -> String {
     }
 }
 
+/// Text for the functions that have no C1 limit. PostgreSQL allows 1 GiB, and
+/// analysis cannot be cancelled.
+const MAX_TEXT_BYTES: usize = 1 << 20;
+
+fn bounded(input: &str) -> Result<&str, SqlError> {
+    let bytes = input.len();
+    if bytes > MAX_TEXT_BYTES {
+        return Err(AnalysisError::InputTooLarge { bytes }.into());
+    }
+    Ok(input)
+}
+
 /// The Tamil letters of `input` (C3). Pass text through `tamil_normalize`
 /// first if it may hold decomposed or misordered vowel signs.
 #[pg_extern(stable, strict, parallel_safe)]
 fn tamil_letters(input: &str) -> Vec<String> {
-    tamil_core::tamil_letters(input)
+    tamil_core::tamil_letters(or_raise(bounded(input)))
         .into_iter()
         .map(str::to_owned)
         .collect()
@@ -55,7 +69,8 @@ fn tamil_letters(input: &str) -> Vec<String> {
 /// equals `length()`.
 #[pg_extern(stable, strict, parallel_safe)]
 fn tamil_length(input: &str) -> i32 {
-    // Text is under 1 GiB, so the count fits.
+    let input = or_raise(bounded(input));
+    // The text is at most MAX_TEXT_BYTES, so the count fits.
     i32::try_from(tamil_core::letters(input).0.len()).unwrap_or(i32::MAX)
 }
 
@@ -63,6 +78,7 @@ fn tamil_length(input: &str) -> i32 {
 #[pg_extern(immutable, strict, parallel_safe)]
 fn tamil_normalize(input: &str, version: i32) -> String {
     let v = or_raise(error::version(version));
+    let input = or_raise(bounded(input));
     tamil_core::normalize(input, v).text
 }
 
@@ -81,6 +97,7 @@ fn tamil_tokenize(
     ),
 > {
     let v = or_raise(error::version(version));
+    let input = or_raise(bounded(input));
     let tokens = tamil_core::tokenize(input, v);
     let chars = Positions::new(input, tokens.iter().flat_map(|t| [t.start, t.end]));
     let rows: Vec<_> = tokens
@@ -107,9 +124,18 @@ fn tamil_search_keys(line: &str, profile: &str, version: i32) -> JsonB {
     })())
 }
 
-/// The query as this variant reads it.
-fn variant_text(v: &Variant) -> String {
-    let words: Vec<&str> = v.tokens.iter().map(|t| t.text.as_str()).collect();
+/// The whole query as this variant reads it. A variant may leave out query
+/// tokens: the compact patterns of a mixed query hold only its Tamil words.
+fn variant_text(plan: &QueryPlan, v: &Variant) -> String {
+    let query = |range| plan.tokens.get(range).into_iter().flatten();
+    let mut words: Vec<&str> = Vec::new();
+    let mut next = 0;
+    for t in &v.tokens {
+        words.extend(query(next..t.source_tokens.start).map(|t| t.text.as_str()));
+        words.push(&t.text);
+        next = t.source_tokens.end;
+    }
+    words.extend(query(next..plan.tokens.len()).map(|t| t.text.as_str()));
     words.join(" ")
 }
 
@@ -130,15 +156,17 @@ fn tamil_candidates(
     let plan = or_raise((|| {
         let v = error::version(version)?;
         error::profile(profile)?;
-        Ok(tamil_search::plan_query(query, v, &TermStats::empty())?)
+        Ok(tamil_search::plan_query(
+            bounded(query)?,
+            v,
+            &TermStats::empty(),
+        )?)
     })());
     // Skeletons merge variants that differ only in a doubled consonant. The
-    // compact patterns keep those apart, but in a mixed query they hold only
-    // the Tamil words.
-    let compact = plan.compact_patterns.iter().filter(|_| plan.tamil_only);
+    // compact patterns keep those apart.
     let mut rows: Vec<(String, String, i32)> = Vec::new();
-    for v in compact.chain(&plan.skeleton_variants) {
-        let text = variant_text(v);
+    for v in plan.compact_patterns.iter().chain(&plan.skeleton_variants) {
+        let text = variant_text(&plan, v);
         if !rows.iter().any(|(seen, _, _)| *seen == text) {
             rows.push((text, wire_name(&v.kind), i32::from(v.cost)));
         }
@@ -153,39 +181,46 @@ fn tamil_explain_match(line: &str, query: &str, profile: &str, version: i32) -> 
     or_raise((|| {
         let v = error::version(version)?;
         error::profile(profile)?;
-        to_json(&explain::explain(line, query, v)?)
+        to_json(&explain::explain(line, bounded(query)?, v)?)
     })())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct WireStats {
     song_count: u32,
     terms: Vec<(String, u32)>,
 }
 
-/// Serde also reads a struct from an array of its fields. The wire format
-/// does not (General conventions).
-fn object(value: Value, name: &str) -> Result<Value, SqlError> {
-    if value.is_object() {
-        Ok(value)
-    } else {
-        Err(invalid(format!("{name} must be an object")))
-    }
+/// C1: longer tokens are left out of the term statistics.
+const MAX_TERM_BYTES: usize = 512;
+
+/// Lets `statement_timeout` and cancellation stop long work.
+fn poll() {
+    pgrx::check_for_interrupts!();
 }
 
-fn parse_stats(stats: Value) -> Result<WireStats, SqlError> {
-    serde_json::from_value(object(stats, "stats")?)
-        .map_err(|e| invalid(format!("invalid stats: {e}")))
+fn parse_stats(stats: JsonArg) -> Result<TermStats, SqlError> {
+    let wire: WireStats = stats.read("stats")?;
+    if wire.terms.iter().any(|(t, _)| t.len() > MAX_TERM_BYTES) {
+        return Err(invalid(format!(
+            "invalid stats: a term is over {MAX_TERM_BYTES} bytes"
+        )));
+    }
+    Ok(TermStats::new_polled(
+        wire.song_count,
+        wire.terms,
+        &mut poll,
+    )?)
 }
 
 /// The query plan (C8) as native JSON.
 #[pg_extern(immutable, strict, parallel_safe)]
-fn tamil_plan_query(query: &str, version: i32, stats: JsonB) -> JsonB {
+fn tamil_plan_query(query: &str, version: i32, stats: JsonArg) -> JsonB {
     or_raise((|| {
-        let wire = parse_stats(stats.0)?;
         let v = error::version(version)?;
-        let stats = TermStats::new(wire.song_count, wire.terms)?;
+        let query = bounded(query)?;
+        let stats = parse_stats(stats)?;
         to_json(&tamil_search::plan_query(query, v, &stats)?)
     })())
 }
@@ -196,6 +231,11 @@ fn tamil_plan_query(query: &str, version: i32, stats: JsonB) -> JsonB {
 const MAX_QUERY_SCALARS: usize = 200;
 const MAX_LINE_BYTES: usize = 4096;
 const MAX_VARIANTS: usize = 8;
+/// The C15 line budgets added up.
+const MAX_CANDIDATES: usize = 2500;
+/// NFC, the only step of C2 that can lengthen text, makes at most three
+/// characters of one.
+const MAX_NORMALIZED_SCALARS: usize = 3 * MAX_QUERY_SCALARS;
 /// Text in one variant, or in any other field of a plan, all strings added up.
 const MAX_PLAN_TEXT: usize = 8192;
 /// No C5 to C7 key is more than four times as long as its line.
@@ -213,11 +253,12 @@ fn text_bytes(v: &Value) -> Option<usize> {
     }
 }
 
-/// `original` is not checked here, because the planner keeps it untrimmed.
+/// Whether every field but the whole-query texts has a possible size. Those
+/// keep the whitespace around the query, which C1 does not count.
 fn plan_field_is_bounded(name: &str, v: &Value) -> bool {
     let fits = |part| text_bytes(part).is_some_and(|n| n <= MAX_PLAN_TEXT);
     match (name, v) {
-        ("original", _) => true,
+        ("original" | "normalized" | "literal", _) => true,
         ("compact_patterns" | "skeleton_variants", Value::Array(variants)) => {
             variants.len() <= MAX_VARIANTS && variants.iter().all(fits)
         }
@@ -225,21 +266,23 @@ fn plan_field_is_bounded(name: &str, v: &Value) -> bool {
     }
 }
 
-fn parse_plan(plan: Value) -> Result<QueryPlan, SqlError> {
-    let plan = object(plan, "plan")?;
-    let bounded = plan
+fn parse_plan(plan: JsonArg) -> Result<QueryPlan, SqlError> {
+    let plan = plan.value("plan")?;
+    let fields_fit = plan
         .as_object()
         .into_iter()
         .flatten()
         .all(|(name, v)| plan_field_is_bounded(name, v));
-    let plan: QueryPlan =
-        serde_json::from_value(plan).map_err(|e| invalid(format!("invalid plan: {e}")))?;
+    let plan: QueryPlan = json::read(&plan, "plan")?;
     RulesVersion::try_from(plan.rules_version)?;
-    let scalars = plan.original.trim().chars().count();
-    if scalars > MAX_QUERY_SCALARS {
-        return Err(AnalysisError::QueryTooLong { scalars }.into());
+    let scalars = |text: &str| bounded(text).map(|t| t.trim().chars().count());
+    let original = scalars(&plan.original)?;
+    if original > MAX_QUERY_SCALARS {
+        return Err(AnalysisError::QueryTooLong { scalars: original }.into());
     }
-    if !bounded {
+    let normalized = scalars(&plan.normalized)?;
+    let literal = scalars(plan.literal.as_deref().unwrap_or_default())?;
+    if !fields_fit || normalized.max(literal) > MAX_NORMALIZED_SCALARS {
         return Err(invalid("plan is larger than any query can produce"));
     }
     // C12: token spans must index `original`.
@@ -255,9 +298,9 @@ fn parse_plan(plan: Value) -> Result<QueryPlan, SqlError> {
     Ok(plan)
 }
 
-fn parse_candidate(candidate: Value) -> Result<Candidate, SqlError> {
-    let c: Candidate = serde_json::from_value(object(candidate, "candidate")?)
-        .map_err(|e| invalid(format!("invalid candidate: {e}")))?;
+fn parse_candidate(candidate: &Value) -> Result<Candidate, SqlError> {
+    poll();
+    let c: Candidate = json::read(candidate, "candidate")?;
     let bytes = c.original_text.len();
     if bytes > MAX_LINE_BYTES {
         return Err(AnalysisError::InputTooLarge { bytes }.into());
@@ -278,28 +321,30 @@ fn parse_candidate(candidate: Value) -> Result<Candidate, SqlError> {
 
 /// Ranks candidate lines (C10). Plan, candidates and result are native JSON.
 #[pg_extern(immutable, strict, parallel_safe)]
-fn tamil_rank(plan: JsonB, candidates: JsonB) -> JsonB {
+fn tamil_rank(plan: JsonArg, candidates: JsonArg) -> JsonB {
     or_raise((|| {
-        let plan = parse_plan(plan.0)?;
-        let Value::Array(items) = candidates.0 else {
+        let plan = parse_plan(plan)?;
+        poll();
+        let Value::Array(items) = candidates.value("candidates")? else {
             return Err(invalid("candidates must be an array"));
         };
+        if items.len() > MAX_CANDIDATES {
+            return Err(invalid(format!(
+                "{} candidates is over the limit of {MAX_CANDIDATES}",
+                items.len()
+            )));
+        }
         let candidates = items
-            .into_iter()
+            .iter()
             .map(parse_candidate)
             .collect::<Result<Vec<_>, _>>()?;
-        // Lets statement_timeout and cancellation stop a long ranking.
-        let ranking = tamil_search::rank_polled(&plan, &candidates, &mut || {
-            pgrx::check_for_interrupts!();
-        });
-        to_json(&ranking)
+        to_json(&tamil_search::rank_polled(&plan, &candidates, &mut poll))
     })())
 }
 
 #[cfg(any(test, feature = "pg_test"))]
 #[pg_schema]
 mod tests {
-    use pgrx::JsonB;
     use pgrx::prelude::*;
     use serde_json::{Value, json};
 
@@ -465,6 +510,13 @@ mod tests {
         assert_eq!(
             rows("muthai தரு"),
             "muthai தரு/literal/0, muthe தரு/spelling/300"
+        );
+        // Skeletons drop doubled consonants, so this one shows only in the
+        // compact patterns, which hold the Tamil words of a mixed query.
+        assert!(
+            rows("முத்தை தரு malar").contains("முத்தைத் தரு malar/gemination/"),
+            "{}",
+            rows("முத்தை தரு malar")
         );
     }
 
@@ -749,7 +801,7 @@ mod tests {
             pg_sys::InterruptPending = 1;
         }
         let stopped = PgTryBuilder::new(|| {
-            crate::tamil_rank(JsonB(c18_plan()), JsonB(json!([c18_candidate()])));
+            crate::tamil_rank(c18_plan().into(), json!([c18_candidate()]).into());
             false
         })
         .catch_when(PgSqlErrorCode::ERRCODE_QUERY_CANCELED, |_| true)
@@ -759,6 +811,173 @@ mod tests {
             pg_sys::InterruptPending = 0;
         }
         assert!(stopped);
+    }
+
+    /// `sql` must raise 22023 with this code and a canonical DETAIL.
+    fn assert_raises(sql: &str, code: &str) {
+        let (state, message, detail) = error_of(sql);
+        let shown: String = sql.chars().take(200).collect();
+        assert_eq!(state, "22023", "{shown}: {message}");
+        assert!(
+            message.starts_with(&format!("{code}: ")),
+            "{shown}: {message}"
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(&detail).unwrap()["code"],
+            code
+        );
+    }
+
+    // C1 trims White_Space before it counts, and C2 keeps some of it. Every
+    // plan the planner returns must be accepted by the ranker.
+    #[pg_test]
+    fn plans_with_long_surrounding_whitespace_are_ranked() {
+        let spaces = (0..=0x3000_u32)
+            .filter_map(char::from_u32)
+            .filter(|c| c.is_whitespace());
+        let mut tried = 0;
+        for space in spaces {
+            let pad = space.to_string().repeat(3000);
+            let query = format!("{pad}முத்தை{pad}");
+            assert_eq!(
+                Spi::get_one_with_args::<bool>(
+                    "SELECT tamil_rank(tamil_plan_query($1, 1, '{\"song_count\":0,\"terms\":[]}'), '[]') IS NOT NULL",
+                    &[query.as_str().into()],
+                ),
+                Ok(Some(true)),
+                "U+{:04X}",
+                u32::from(space)
+            );
+            tried += 1;
+        }
+        assert_eq!(tried, 25);
+    }
+
+    // jsonb holds values that serde_json cannot read.
+    #[pg_test]
+    fn jsonb_that_rust_cannot_read_raises_invalid_input() {
+        let deep = "(repeat('[', 130) || '1' || repeat(']', 130))::jsonb";
+        let plan = c18_plan();
+        for sql in [
+            r#"SELECT tamil_plan_query('a', 1, '{"song_count": 1e400, "terms": []}')"#.to_owned(),
+            format!("SELECT tamil_plan_query('a', 1, {deep})"),
+            format!("SELECT tamil_rank({deep}, '[]')"),
+            format!("SELECT tamil_rank($j${plan}$j$, {deep})"),
+            format!("SELECT tamil_rank($j${plan}$j$, '[1e400]')"),
+        ] {
+            assert_raises(&sql, "InvalidInput");
+        }
+    }
+
+    // General conventions: records are objects, and IDs are safe integers.
+    #[pg_test]
+    fn tamil_rank_rejects_positional_records_and_unsafe_ids() {
+        let plan = c18_plan();
+        let ranked = |plan: &Value, c: Value| format!("SELECT {}", rank_sql(plan, &json!([c])));
+        for (pointer, value) in [
+            ("/fragments/0", json!([0, null, "mutai", 10000, false])),
+            (
+                "/tokens/0",
+                json!(["muthai", "latin", {"start": 0, "end": 6, "unit": "byte"}]),
+            ),
+            ("/skeleton_variants/0/tokens/0/source_tokens", json!([0, 1])),
+            (
+                "/skeleton_variants/0/tokens/0",
+                json!(["muthai", null, "mutai", {"start": 0, "end": 1}]),
+            ),
+        ] {
+            let mut p = plan.clone();
+            *p.pointer_mut(pointer).unwrap() = value;
+            assert_raises(&ranked(&p, c18_candidate()), "InvalidInput");
+        }
+        let mut c = c18_candidate();
+        c["keys"] = json!(["a", "", "a", "a"]);
+        assert_raises(&ranked(&plan, c), "InvalidInput");
+        for id in [9_007_199_254_740_992_i64, -9_007_199_254_740_992] {
+            for field in ["line_id", "song_id"] {
+                let mut c = c18_candidate();
+                c[field] = id.into();
+                assert_raises(&ranked(&plan, c), "InvalidInput");
+            }
+            let mut c = c18_candidate();
+            c["alias"] = json!({"alias_id": id, "span": {"start": 0, "end": 3, "unit": "byte"}, "matched_by": "skeleton"});
+            assert_raises(&ranked(&plan, c), "InvalidInput");
+        }
+    }
+
+    // Work that a statement can ask for has an upper bound.
+    #[pg_test]
+    fn large_inputs_are_refused() {
+        for call in [
+            "tamil_letters(repeat('a', 1048577))",
+            "tamil_length(repeat('a', 1048577))",
+            "tamil_normalize(repeat('a', 1048577), 1)",
+            "tamil_tokenize(repeat('a', 1048577), 1)",
+            "tamil_candidates(repeat(' ', 1048577) || 'a', 'literature', 1)",
+            "tamil_explain_match('a', repeat(' ', 1048577) || 'a', 'literature', 1)",
+            r#"tamil_plan_query(repeat(' ', 1048577) || 'a', 1, '{"song_count": 0, "terms": []}')"#,
+        ] {
+            assert_raises(&format!("SELECT {call}"), "InputTooLarge");
+        }
+        assert_eq!(
+            Spi::get_one::<i32>("SELECT tamil_length(repeat('a', 1048576))"),
+            Ok(Some(1_048_576))
+        );
+        // C15 returns at most 2,500 candidates. C1 keeps terms up to 512 bytes.
+        let many = |n: usize| {
+            format!(
+                "SELECT tamil_rank($j${}$j$, (SELECT jsonb_agg($j${}$j$::jsonb) FROM generate_series(1, {n})))",
+                c18_plan(),
+                c18_candidate()
+            )
+        };
+        assert_eq!(error_of(&many(2500)).0, "none");
+        assert_raises(&many(2501), "InvalidInput");
+        let term = |n: usize| {
+            format!(
+                r#"SELECT tamil_plan_query('a', 1, '{{"song_count": 1, "terms": [["{}", 1]]}}')"#,
+                "a".repeat(n)
+            )
+        };
+        assert_eq!(error_of(&term(512)).0, "none");
+        assert_raises(&term(513), "InvalidInput");
+        assert_raises(
+            "SELECT tamil_rank('{}', to_jsonb(repeat('a', 64 * 1024 * 1024)))",
+            "InvalidInput",
+        );
+    }
+
+    // The explanation is for a line that does not open its song, so it leaves
+    // out the bonus for opening lines (C10).
+    #[pg_test]
+    fn tamil_explain_match_leaves_out_the_opening_line_bonus() {
+        let plan = json_of(r#"tamil_plan_query('murugan', 1, '{"song_count": 0, "terms": []}')"#);
+        let mut c = c18_candidate();
+        c["original_text"] = "murugane".into();
+        c["keys"] = json_of("tamil_search_keys('murugane', 'literature', 1)");
+        c["skeleton_distance_bp"] =
+            crate::trgm::word_distance_bp("murukan", c["keys"]["roman_skeleton"].as_str().unwrap())
+                .into();
+        c["line_no"] = 2.into();
+        let ranked = json_of(&rank_sql(&plan, &json!([c])));
+        let got = json_of("tamil_explain_match('murugane', 'murugan', 'literature', 1)");
+        assert_eq!(got["score"], ranked["results"][0]["score"]);
+        c["line_no"] = 1.into();
+        let opening = json_of(&rank_sql(&plan, &json!([c])));
+        assert_ne!(got["score"], opening["results"][0]["score"]);
+    }
+
+    // A verified repair can win with another variant than the nearest one, and
+    // is not charged for distance. 6799 = 6899 - 300 / 3 is the spelling.
+    #[pg_test]
+    fn tamil_explain_match_names_the_variant_that_set_the_score() {
+        let got = json_of("tamil_explain_match('தண்டே nundaik', 'தண்ட nunde', 'literature', 1)");
+        assert_eq!(got["score"], 6799);
+        assert_eq!(
+            got["penalties"],
+            json!({"variant": "தண்ட nundai", "variant_kind": "spelling", "variant_cost": 300,
+                   "skeleton_distance_bp": null})
+        );
     }
 
     // Overlapping spans (CR-9) walk backwards. Order must not matter.

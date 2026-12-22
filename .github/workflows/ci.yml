@@ -136,7 +136,9 @@ jobs:
       - name: Build the toolchain image
         uses: docker/build-push-action@v6
         with:
-          context: docker/pgrx
+          context: .
+          file: docker/pgrx/Dockerfile
+          target: toolchain
           build-args: PG_MAJOR=${{ matrix.pg }}
           tags: pg-tamil-pgrx:${{ matrix.pg }}
           load: true

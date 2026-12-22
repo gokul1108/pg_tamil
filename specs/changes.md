@@ -299,3 +299,21 @@ The owner asked for the code of both tasks before their data inputs exist, and t
 - **Cross-line queries.** They are correct when the song is right and its supporting lines include every expected line (plan §6). Song Hit@5 is still shown.
 - **Final runs are refused for now.** Reports run on a fresh import, which has no approved aliases. G8 must score with the frozen aliases, because an alias can turn a correct abstention into a confident wrong answer. Even an authorized `--split test --final` therefore stops before scoring. Before G8, add: a frozen alias file that is checked and loaded, the G8 thresholds, the research targets, and the corpus, alias, bundle and code hashes in one report from one run.
 - **Review.** One GPT-6.3 Astra high run returned CHANGES with eight important findings and one minor. The main session fixed six. The two G8 findings are covered by the refusal above. The minor one is deferred: a parse error on the operator's own terminal can quote part of a malformed label.
+
+## Implementation notes · Phase 6 (22 December 2026)
+
+**Order of work.** G4 is still open. After hearing that nothing was left to build before it, the owner said "go ahead with the next stages" (22 December 2026). The main session read this as approval to build phase 6 ahead of the gate. The work is on the branch `phase6/native-extension` and is not merged. This does not decide G4, and a NO-GO there means the branch is not merged.
+
+The plan and T6.1 leave some behaviour open. These are the choices made:
+
+- **`tamil_length`** counts C3 units. Each Tamil letter counts once, and so does every other character, including spaces and stray marks. Without Tamil it equals `length()`.
+- **`tamil_letters` and `tamil_length`** do not normalize, as in C3 and the WASM adapter.
+- **`tamil_candidates`** returns the C8 whole-query variants as readable text, not as encoded keys. For Tamil-only queries it merges both C8 lists, because the skeleton list drops variants that differ only in a doubled consonant.
+- **`tamil_explain_match`** plans with empty statistics and ranks the one line with `rank`. Its score is therefore the score search gives without term statistics. It covers neither aliases nor matches across two lines, which need the database. Its spans carry `"unit": "char"`: 1-based characters with an exclusive end, as C4 defines for SQL.
+- **Trigram distance.** Branch C scores depend on the `pg_trgm` word distance. The extension must not depend on `pg_trgm` or on the caller's `search_path`, so `crates/pg-tamil/src/trgm.rs` ports that calculation. A test compares it with the real `pg_trgm` for every pair of fixture skeletons on each major.
+- **`InvalidInput`.** Values that SQL typing lets through raise it with SQLSTATE 22023, as in the WASM adapter: a negative version, a profile other than `literature`, and `jsonb` of the wrong shape.
+- **Limits.** `tamil_rank` takes `jsonb` from any caller, so it rejects a plan or candidate larger than C1 and C8 allow. It also checks for cancellation before each candidate, through a hidden `rank_polled` in `tamil-search`. The hook cannot change a result.
+- **pgrx 0.19.5.** pgrx 0.20 needs Rust 1.99.1 and the workspace pins 1.98.1.
+- **Own workspace.** `crates/pg-tamil` has its own lockfile, so `cargo test --workspace` does not need PostgreSQL headers. `scripts/pgrx.sh` runs it in the image that CI uses.
+- **Run E.** "All in PostgreSQL" covers planning, the C15 queries and ranking. The application still sends the C15 statements and passes the candidates to `tamil_rank`, because their orchestration is TypeScript that a server-side copy would have to duplicate. `searchEdition` takes an optional engine, so Runs D and E share all other code and the comparison covers the full response.
+- **Ports.** `docker/compose.yml` now publishes its databases on 127.0.0.1 only.

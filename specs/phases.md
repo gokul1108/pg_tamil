@@ -116,9 +116,9 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | Q.4 | Label tooling: song-family split and freeze check | C | Opus 5.5 | Q.3 | ✅ | W7; Gemini APPROVE, Astra CHANGES (fixed seed 42 by orchestrator); labels-frozen CI |
 | Q.5 | Label data: import and double review | — | Project owner + orchestrator | Q.1, Q.3, T0.3 | ⬜ | |
 | Q.6 | Label data: split and test freeze (step 1, before T4.5); alias freeze (steps 2–3, after T5.2, before any `--final` run) | — | Orchestrator, with owner approval | Q.5, Q.4 | ⬜ | |
-| T6.1 | pgrx extension functions | E | Opus 5.5 | G4 = GO | ⬜ | |
-| T6.2 | PostgreSQL 16/17/18 matrix | E | Opus 5.5 | T6.1 | ⬜ | |
-| T6.3 | pgrx/WASM parity and Run E | E | Opus 5.5 | T6.2 | ⬜ | |
+| T6.1 | pgrx extension functions | E | Main session | G4 = GO | 🟨 | On `phase6/native-extension`, ahead of G4 at the owner's request ([notes](changes.md)). Not merged. |
+| T6.2 | PostgreSQL 16/17/18 matrix | E | Main session | T6.1 | 🟨 | Green locally on all three. The CI job has not run yet. |
+| T6.3 | pgrx/WASM parity and Run E | E | Main session | T6.2 | 🟨 | Parity and Run E are identical ([G6](../docs/gates/G6.md)). Not merged. |
 | T8.1 | Upgrade and rollback scripts | E | Opus 5.5 | T6.3 | ⬜ | |
 | T8.2 | Packaging and Docker example | O | Orchestrator | T8.1, T5.1 | ⬜ | |
 | T8.3 | Guides in English and Tamil | O | Opus 5.5 | T5.3, T6.1 | ⬜ | |

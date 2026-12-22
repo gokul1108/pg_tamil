@@ -63,7 +63,7 @@ fn envelope(
         return Err(format!("SQLSTATE {}: {}", db.code().code(), db.message()));
     }
     let detail = db.detail().ok_or("the error has no DETAIL")?;
-    let error: Value = serde_json::from_str(detail).map_err(|e| format!("DETAIL: {e}"))?;
+    let error = canonical_detail(detail)?;
     let code = error["code"].as_str().ok_or("DETAIL has no code")?;
     if !db.message().starts_with(&format!("{code}: ")) {
         return Err(format!(
@@ -72,6 +72,18 @@ fn envelope(
         ));
     }
     Ok(json!({"ok": false, "error": error}))
+}
+
+/// The error object in DETAIL, which must be canonical JSON as SQL sees it.
+/// The output files are canonical whatever the extension sends.
+fn canonical_detail(detail: &str) -> Result<Value, String> {
+    let error: Value = serde_json::from_str(detail).map_err(|e| format!("DETAIL: {e}"))?;
+    let mut written = String::new();
+    crate::canonical(&error, &mut written)?;
+    if written != detail {
+        return Err(format!("DETAIL is not canonical JSON: {detail}"));
+    }
+    Ok(error)
 }
 
 fn only(rows: &[Row]) -> Result<&Row, String> {
@@ -236,6 +248,13 @@ mod tests {
             };
             assert!(!e.contains("secret") && !e.contains("example.com"), "{e}");
         }
+    }
+
+    #[test]
+    fn detail_must_be_canonical() {
+        assert!(canonical_detail(r#"{"bytes":4097,"code":"InputTooLarge"}"#).is_ok());
+        assert!(canonical_detail(r#"{"code":"InputTooLarge","bytes":4097}"#).is_err());
+        assert!(canonical_detail(r#"{"bytes": 4097, "code": "InputTooLarge"}"#).is_err());
     }
 
     #[test]

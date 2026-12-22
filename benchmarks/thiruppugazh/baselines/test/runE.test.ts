@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { parseManifest } from '@pg-tamil/importer/source';
-import { compareNative, renderNative } from '../src/runE.ts';
+import { compareNative, renderNative, sqlEngine, utf16Span } from '../src/runE.ts';
 
 const fixture = (path: string) => fileURLToPath(new URL(`../../../../fixtures/${path}`, import.meta.url));
 const server = process.env.PG_TAMIL_PGRX_URL;
@@ -35,6 +35,29 @@ describe.skipIf(!server)('run E', () => {
     expect(md).toContain(`Identical responses: ${all.length} of ${all.length}`);
     expect(md).not.toContain('postgres://');
   });
+
+  test('finds a difference that shows only in a timed round, and an error of one side only', async () => {
+    const manifest = await parseManifest(fixture('editions/sample'));
+    const calls = new Map<string, number>();
+    const r = await compareNative(manifest, ['muthai tharu', 'murugan'], {
+      server: server!, rounds: 2,
+      engine: pool => {
+        const real = sqlEngine(pool);
+        return {
+          draft: real.draft,
+          async rank(query, stats, candidates) {
+            const call = (calls.get(query) ?? 0) + 1;
+            calls.set(query, call);
+            if (query === 'murugan') return real.rank(query, stats, candidates.map(c => ({ ...c, line_id: 2 ** 53 })));
+            const ranking = await real.rank(query, stats, candidates);
+            return call === 1 ? ranking : { ...ranking, status: 'no_confident_match' };
+          },
+        };
+      },
+    });
+    expect(r.differences.map(d => d.query).toSorted()).toEqual(['murugan', 'muthai tharu']);
+    expect(r.differences.find(d => d.query === 'murugan')!.e).toMatchObject({ error: { code: 'InvalidInput' } });
+  });
 });
 
 test('a difference is reported, not hidden', () => {
@@ -45,4 +68,19 @@ test('a difference is reported, not hidden', () => {
   });
   expect(md).toContain('Identical responses: 1 of 2');
   expect(md).toContain('"query": "x"');
+});
+
+test('no queries is an error, not a perfect result', async () => {
+  const manifest = await parseManifest(fixture('editions/sample'));
+  await expect(compareNative(manifest, [], { server: 'postgres://127.0.0.1:1/x', rounds: 1 })).rejects.toThrow('No queries');
+});
+
+test('byte spans become UTF-16 spans, and a bad one is an error', () => {
+  const text = 'aத\u{1F600}b'; // Bytes 0, 1, 4 and 8.
+  const span = (start: number, end: number, unit = 'byte') => ({ start, end, unit }) as Parameters<typeof utf16Span>[1];
+  expect(utf16Span(text, span(1, 8))).toEqual({ start: 1, end: 4, unit: 'utf16' });
+  expect(utf16Span(text, span(8, 9))).toEqual({ start: 4, end: 5, unit: 'utf16' });
+  for (const bad of [span(1, 8, 'utf16'), span(2, 4), span(1, 5), span(4, 1), span(8, 10), span(-1, 1), span(0.5, 1)]) {
+    expect(() => utf16Span(text, bad), JSON.stringify(bad)).toThrow('Bad span');
+  }
 });

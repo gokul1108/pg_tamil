@@ -16,6 +16,21 @@ import { sha256, withEdition } from './edition.ts';
 type NativeLine = Omit<Ranking['results'][number], 'spans'> & { spans: ByteSpan[] };
 type NativeRanking = Omit<Ranking, 'results' | 'suggestions'> & { results: NativeLine[]; suggestions: NativeLine[] };
 
+/** The C12 codes. */
+const ERROR_CODES = new Set(['EmptyQuery', 'QueryTooLong', 'InputTooLarge', 'UnknownRulesVersion', 'StatsInvalid', 'InvalidInput']);
+
+/** A native byte span of `text` as a UTF-16 span. */
+export function utf16Span(text: string, { start, end, unit }: ByteSpan): Ranking['results'][number]['spans'][number] {
+  const bytes = Buffer.from(text);
+  // A continuation byte is 0b10xxxxxx. Past the end there is no byte.
+  const isBoundary = (n: number) => Number.isInteger(n) && n >= 0 && n <= bytes.length && (bytes[n]! & 0xc0) !== 0x80;
+  if (unit !== 'byte' || start > end || !isBoundary(start) || !isBoundary(end)) {
+    throw new Error(`Bad span ${start}-${end} ${unit}`);
+  }
+  const utf16 = (n: number) => bytes.toString('utf8', 0, n).length;
+  return { start: utf16(start), end: utf16(end), unit: 'utf16' };
+}
+
 /** One `jsonb` result. A C12 error comes back from DETAIL in the form the WASM adapter gives it. */
 async function call<T>(pool: Pick<Pool, 'query'>, sql: string, values: unknown[]): Promise<T> {
   try {
@@ -44,9 +59,7 @@ export function sqlEngine(pool: Pick<Pool, 'query'>): SearchEngine {
       const boundary = (line: NativeLine): Ranking['results'][number] => {
         const text = texts.get(`${line.line_id}/${line.source_revision}`);
         if (text === undefined) throw new Error('Missing ranked source');
-        const bytes = Buffer.from(text);
-        const utf16 = (byte: number) => bytes.toString('utf8', 0, byte).length;
-        return { ...line, spans: line.spans.map(s => ({ start: utf16(s.start), end: utf16(s.end), unit: 'utf16' })) };
+        return { ...line, spans: line.spans.map(span => utf16Span(text, span)) };
       };
       return { ...ranking, results: ranking.results.map(boundary), suggestions: ranking.suggestions.map(boundary) };
     },
@@ -81,12 +94,14 @@ function meteredPool(url: string) {
 
 /**
  * Runs D and E on one database of `server`, which must offer the pg_tamil
- * extension. Every query runs once untimed, which also compares the full
- * responses, and then `rounds` times with D and E taking turns to go first.
+ * extension. Every query runs once untimed and then `rounds` times, with D and E
+ * taking turns to go first. Every full response is compared with D's first one.
  */
 export async function compareNative(
-  manifest: EditionManifest, queries: readonly string[], { server, rounds }: { server: string; rounds: number },
+  manifest: EditionManifest, queries: readonly string[],
+  { server, rounds, engine = sqlEngine }: { server: string; rounds: number; engine?: typeof sqlEngine },
 ): Promise<NativeComparison> {
+  if (!queries.length) throw new Error('No queries');
   return withEdition(manifest, ['D'], async ({ url, pool, id }) => {
     await pool.query('CREATE EXTENSION pg_tamil');
     const { rows: [versions] } = await pool.query<{ postgres: string; extension: string }>(
@@ -96,23 +111,29 @@ export async function compareNative(
     try {
       const systems = [
         { ...d, engine: undefined, side: { ms: [], sent: 0, received: 0 } as Side },
-        { ...e, engine: sqlEngine(e.pool), side: { ms: [], sent: 0, received: 0 } as Side },
+        { ...e, engine: engine(e.pool), side: { ms: [], sent: 0, received: 0 } as Side },
       ];
       const answer = async (query: string, { pool, engine }: (typeof systems)[number]) => {
         try {
           return await searchEdition(query, { pool, id, edition: manifest.code, engine });
         } catch (err) {
           // Only C12 errors are an answer. Anything else is a fault in the run.
-          if (!/^[A-Z][a-z]+[A-Z]/.test((err as Error).message)) throw err;
-          return { error: { ...(err as object) } as { code: string } };
+          const error = err as Error & { code: string };
+          if (!ERROR_CODES.has(error.code)) throw err;
+          return { error: { ...error, message: error.message } };
         }
       };
       const outcomes: Record<string, number> = {};
-      const differences: NativeComparison['differences'] = [];
+      const differences = new Map<string, NativeComparison['differences'][number]>();
+      const compare = (query: string, d: unknown, e: unknown) => {
+        if (!differences.has(query) && !isDeepStrictEqual(d, e)) differences.set(query, { query, d, e });
+      };
+      const expected: Awaited<ReturnType<typeof answer>>[] = [];
       for (const query of queries) {
-        const [rd, re] = [await answer(query, systems[0]!), await answer(query, systems[1]!)];
-        if (!isDeepStrictEqual(rd, re)) differences.push({ query, d: rd, e: re });
-        const outcome = 'error' in rd ? rd.error.code : rd.response.status;
+        const first = await answer(query, systems[0]!);
+        expected.push(first);
+        compare(query, first, await answer(query, systems[1]!));
+        const outcome = 'error' in first ? first.error.code : first.response.status;
         outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
       }
       const before = systems.map(s => s.bytes());
@@ -120,8 +141,9 @@ export async function compareNative(
         for (const [i, query] of queries.entries()) {
           for (const s of (round + i) % 2 ? systems.toReversed() : systems) {
             const start = performance.now();
-            await answer(query, s);
+            const got = await answer(query, s);
             s.side.ms.push(performance.now() - start);
+            compare(query, expected[i], got);
           }
         }
       }
@@ -132,7 +154,7 @@ export async function compareNative(
       });
       return {
         queries: queries.length, rounds, ...versions!, outcomes,
-        d: systems[0]!.side, e: systems[1]!.side, differences,
+        d: systems[0]!.side, e: systems[1]!.side, differences: [...differences.values()],
       };
     } finally {
       await Promise.all([d.pool.end(), e.pool.end()]);

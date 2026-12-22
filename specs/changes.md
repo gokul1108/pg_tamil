@@ -287,3 +287,14 @@ and the two-model review directive. Human sign-off and evidence requirements rem
 - **Contract diff.** C10 adds source-confirmed spelling repairs and independent literal evidence. C15 allows two parallel KNN batches with a single global merge, selects winners before payload lookup, and uses separate compact and skeleton scans for D. No schema, public API, persisted key or confidence threshold change.
 - **Affected tasks.** T4.2a–b, T4.3, T4.4a–b and G3 retrieval. Recheck ordered candidates, repeated-fragment eligibility, native/WASM parity, local stress tests and negative controls.
 - **Review.** GPT-6.3 Astra high recommended retaining exact openings and bounded word-level confirmation. Review identified the need to count distinct fragment indices, preserve the original Roman segmentation and measure shared anchors by matched query length. These checks are covered by regression tests. This change does not decide a formal gate.
+
+## Implementation notes · T4.5 and T5.4 (22 December 2026)
+
+The owner asked for the code of both tasks before their data inputs exist, and to stop at G4. Phase 6 stays closed. No contract changes.
+
+- **Run D.** `searchDetailed` resolves its edition and pool from the environment. It now delegates to `searchEdition(query, { pool, id, edition })`, which Run D calls directly on a disposable database. Both use the same search code. `runD` therefore takes `(pool, editionId, editionCode)`.
+- **CLI location.** The report itself is in `harness/src/fullReport.ts` as specified. The `bench:report` command is in `baselines/src/fullReport.ts`, because the harness cannot depend on the runs without a package cycle.
+- **Extra arguments.** Both commands need `--edition <dir>`. `bench:compare` also needs `--out <new.md>`. Neither overwrites a report.
+- **Too little evidence.** A G4 or G8 criterion is "Not met" when its class has fewer unseen labels than the C17 minimum. The opening-line criterion also needs the G3 final minimum of 10 spellings from 5 readers.
+- **G8 table.** `--split test --final` applies the G8 thresholds.
+- **Aliases.** Reports run on a fresh import, which has no approved aliases. The report records the count and a content hash, and says so beside any alias-served results. Loading the frozen aliases is still needed before G8 can report them with alias help.

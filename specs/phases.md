@@ -105,11 +105,11 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | T4.4a | Search service composition | D | Main session | T4.2b, T4.3, T4.1c | ✅ | W12 d556001, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
 | T4.4b | HTTP route, deadline, rate limit | D | Main session | T4.4a, T2.3 | ✅ | W13 5774149, [reviewed and verified](../docs/gates/G3.md#peer-review-follow-up) |
 | G3f | G3 final: opening-line spellings reach the candidate set | — | Advisor | T4.2b, Q.1 | ⬜ | |
-| T4.5 | Run D and decision-gate report | C | Opus 5.5 | T0.5, T4.4b, Q.6, G3f | ⬜ | |
+| T4.5 | Run D and decision-gate report | C | Main session | T0.5, T4.4b, Q.6, G3f | 🟨 | Code and tests done. The dev report waits for H0, Q.6 and G3 final ([G4](../docs/gates/G4.md)). |
 | T5.1 | Search UI, song context, feedback | D | Main session | T4.4b | ✅ | W14, Astra high review findings fixed and verified |
 | T5.2 | Alias review admin (owns `lib/db/aliases.ts`, a Lane B exception) | D | Main session | T4.4b | ✅ | W14, Astra high review findings fixed and verified |
 | T5.3 | Neon walkthrough and latency regimes | B | Main session | T4.4b, H1 | ⬜ | Local rehearsal passed. Live locale gate and latency report pending H1. |
-| T5.4 | Benchmark report generator | C | Opus 5.5 | T4.5 | ⬜ | |
+| T5.4 | Benchmark report generator | C | Main session | T4.5 | 🟨 | Code and tests done. The dev report waits for the same inputs as T4.5. |
 | Q.1 | Recruit readers, collect spellings | — | Project owner | H0 | ⬜ | |
 | Q.2 | Label tooling: validation and CSV import | C | Opus 5.5 | T0.4, T0.3 | ✅ | GPT 6.3 Astra (owner), review fixes by orchestrator |
 | Q.3 | Label tooling: double review and κ | C | Opus 5.5 | Q.2 | ✅ | review APPROVE, minors fixed by orchestrator |

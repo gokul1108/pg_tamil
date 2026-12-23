@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "phase6/**"]
   pull_request:
 
 permissions:
@@ -28,6 +28,12 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # T8.4: licences and advisories of both lockfiles.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo deny check
+      - run: cargo deny --manifest-path crates/pg-tamil/Cargo.toml --config deny.toml check
 
   node:
     runs-on: ubuntu-latest
@@ -122,6 +128,66 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Compare native and WASM output for Unicode, keys, queries and ranking.
       - run: bindings/wasm/scripts/parity.sh
+
+  pgrx:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ["16", "17", "18"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      # The same image as scripts/pgrx.sh uses locally.
+      - name: Build the toolchain image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/pgrx/Dockerfile
+          target: toolchain
+          build-args: PG_MAJOR=${{ matrix.pg }}
+          tags: pg-tamil-pgrx:${{ matrix.pg }}
+          load: true
+          cache-from: type=gha,scope=pgrx-${{ matrix.pg }}
+          cache-to: type=gha,mode=max,scope=pgrx-${{ matrix.pg }}
+      - name: Lint
+        run: >-
+          scripts/pgrx.sh ${{ matrix.pg }} bash -c
+          'cargo fmt --check && cargo clippy --locked --all-targets
+          --no-default-features --features "pg${{ matrix.pg }} pg_test" -- -D warnings'
+        env:
+          PGRX_SKIP_BUILD: "1"
+      - name: cargo pgrx test
+        run: scripts/pgrx.sh ${{ matrix.pg }}
+        env:
+          PGRX_SKIP_BUILD: "1"
+      # T6.3: the SQL functions of an installed extension give the same bytes as
+      # native Rust and WASM, and Run E gives the same responses as Run D.
+      - name: Start PostgreSQL with the extension
+        run: docker compose -f docker/compose.yml up -d --wait --build postgres-native
+        env:
+          PG_MAJOR: ${{ matrix.pg }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.1
+      - run: pnpm install --frozen-lockfile
+      - name: Parity, Run E, upgrade and downgrade
+        run: |
+          bindings/wasm/scripts/parity.sh
+          pnpm --filter @pg-tamil/lib build
+          pnpm --filter @pg-tamil/baselines exec vitest run test/runE.test.ts
+          pnpm test:pgrx-upgrade
+        env:
+          # The local throwaway credential from docker/compose.yml.
+          PG_TAMIL_PGRX_URL: postgres://pgtamil:pgtamil@localhost:54318/pgtamil
 
   e2e:
     runs-on: ubuntu-latest

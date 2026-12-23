@@ -1,7 +1,7 @@
 //! C10 approximate token matching and highlights.
 use crate::{
-    ByteSpan, Candidate, Evidence, QueryPlan, RulesVersion, Variant, roman_key_indexed,
-    roman_skeleton_indexed,
+    ByteSpan, Candidate, Evidence, QueryPlan, RulesVersion, Variant, VariantKind, VariantToken,
+    roman_key_indexed, roman_skeleton_indexed,
 };
 use std::ops::Range;
 use tamil_core::{letters, normalize, tokenize_normalized};
@@ -436,13 +436,162 @@ fn highlights(line: &str, hits: &[Range<usize>], version: RulesVersion) -> Vec<B
     spans
 }
 
-pub(crate) struct Approx {
+/// Query words matched on one side of a crossing.
+#[derive(Clone, Copy, Default)]
+struct Side {
+    /// Weight of all words, of the matched ones, and the matched weight
+    /// after charging inexact words a quarter.
+    total: u64,
+    matched: u64,
+    strength: u64,
+    words: usize,
+    /// Some exact word is long enough and not found all over the edition.
+    anchored: bool,
+}
+
+impl Side {
+    fn stands_alone(self) -> bool {
+        self.words >= 2 && self.anchored && self.matched * 10_000 >= self.total * 6000
+    }
+}
+
+/// The literal words of a Latin query, for the C10 approximate crossing.
+pub(crate) struct Words(Vec<Word>);
+
+struct Word {
+    skeleton: Vec<u8>,
+    reversed: Vec<u8>,
+    weight: u64,
+    ubiquitous: bool,
+}
+
+impl Word {
+    /// An inexact word counts three quarters.
+    fn strength(&self, exact: bool) -> u64 {
+        if exact {
+            self.weight
+        } else {
+            self.weight * 3 / 4
+        }
+    }
+}
+
+/// One line as the first and as the second line of a crossing. Entry `k` of
+/// `before` covers the first `k` words, matched forwards from the start of
+/// the line. Entry `k` of `after` covers the last `k`, matched backwards from
+/// its end. Both are computed once, whatever the number of splits.
+pub(crate) struct Sides {
+    before: Vec<Side>,
+    after: Vec<Side>,
+}
+
+impl Words {
+    pub(crate) fn of(plan: &QueryPlan) -> Option<Self> {
+        let literal = plan
+            .skeleton_variants
+            .first()
+            .filter(|v| v.kind == VariantKind::Literal)?;
+        // A supplied plan can hold any text, and lengths here are in bytes.
+        let latin = |t: &VariantToken| t.compact.is_none() && t.skeleton.is_ascii();
+        if !plan.fuzzy_enabled || !literal.tokens.iter().all(latin) {
+            return None;
+        }
+        let words = literal.tokens.iter().filter(|t| !t.skeleton.is_empty());
+        let words = words
+            .map(|t| {
+                let fragments = plan.fragments.get(t.source_tokens.clone())?;
+                Some(Word {
+                    skeleton: t.skeleton.clone().into_bytes(),
+                    reversed: t.skeleton.bytes().rev().collect(),
+                    weight: fragments.iter().map(|f| u64::from(f.idf_bp)).max()?,
+                    ubiquitous: fragments.iter().all(|f| f.ubiquitous),
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (words.len() >= 4).then_some(Self(words))
+    }
+
+    pub(crate) fn sides(&self, skeleton: &str, poll: &mut dyn FnMut()) -> Sides {
+        let text = skeleton.as_bytes();
+        let reversed: Vec<u8> = text.iter().rev().copied().collect();
+        let unused = vec![false; text.len()];
+        let mut follow = |words: &mut dyn Iterator<Item = (&Word, &Vec<u8>)>, text: &[u8]| {
+            let mut cursor = 0;
+            let mut sides = vec![Side::default()];
+            let mut side = Side::default();
+            for (word, pattern) in words {
+                poll();
+                side.total += word.weight;
+                if let Some(hit) = find(pattern, text, &unused, cursor) {
+                    let exact = text[hit.clone()] == **pattern;
+                    side.matched += word.weight;
+                    side.strength += word.strength(exact);
+                    side.words += usize::from(pattern.len() >= 3);
+                    side.anchored |=
+                        exact && pattern.len() >= 4 && word.weight > 0 && !word.ubiquitous;
+                    cursor = hit.end;
+                }
+                sides.push(side);
+            }
+            sides
+        };
+        Sides {
+            before: follow(&mut self.0.iter().map(|w| (w, &w.skeleton)), text),
+            after: follow(
+                &mut self.0.iter().rev().map(|w| (w, &w.reversed)),
+                &reversed,
+            ),
+        }
+    }
+
+    /// The score of the best split of the query between line `a` and the next
+    /// line `b`. Each line needs evidence of its own.
+    pub(crate) fn crossing(&self, a: &Sides, b: &Sides) -> Option<u16> {
+        let n = self.0.len();
+        (2..=n - 2)
+            .map(|k| (a.before[k], b.after[n - k]))
+            .filter(|(left, right)| left.stands_alone() && right.stands_alone())
+            .filter_map(|(left, right)| self.score(left.strength + right.strength))
+            .max()
+    }
+
+    /// The score if this one line had to answer the whole query, with each
+    /// word looked up anywhere in it.
+    pub(crate) fn alone(&self, skeleton: &str, poll: &mut dyn FnMut()) -> Option<u16> {
+        let text = skeleton.as_bytes();
+        let unused = vec![false; text.len()];
+        let matched = self.0.iter().filter_map(|word| {
+            poll();
+            let hit = find(&word.skeleton, text, &unused, 0)?;
+            Some(word.strength(text[hit] == *word.skeleton))
+        });
+        self.score(matched.sum())
+    }
+
+    fn score(&self, strength: u64) -> Option<u16> {
+        let total: u64 = self.0.iter().map(|w| w.weight).sum();
+        let strength = (strength * 10_000).checked_div(total)?;
+        (strength >= 7000).then_some(())?;
+        u16::try_from(5000 + strength * 999 / 10_000).ok()
+    }
+}
+
+pub(crate) struct Approx<'a> {
     pub score: u16,
     pub spans: Vec<ByteSpan>,
     pub evidence: Vec<Evidence>,
+    /// The variant whose cost is in `score`. A repair can win with another
+    /// variant than the one that retrieved the line.
+    pub variant: &'a Variant,
+    /// The trigram distance in `score`. A repair is not charged for it.
+    pub distance: Option<u16>,
 }
 
-pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) -> Option<Approx> {
+pub(crate) fn score<'a>(
+    plan: &'a QueryPlan,
+    candidate: &Candidate,
+    variant: &'a Variant,
+) -> Option<Approx<'a>> {
     let version = RulesVersion::try_from(plan.rules_version).ok()?;
     let distance = candidate.skeleton_distance_bp?;
     let text = candidate.keys.roman_skeleton.as_bytes();
@@ -519,10 +668,12 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
             .iter()
             .filter(|v| v.tokens.len() == n as usize)
             .find_map(|v| {
-                repaired_prefix(v, candidate).or_else(|| {
-                    mixed_prefix(v, candidate)
-                        .map(|span| (span, 6899u16.saturating_sub(v.cost / 3)))
-                })
+                repaired_prefix(v, candidate)
+                    .or_else(|| {
+                        mixed_prefix(v, candidate)
+                            .map(|span| (span, 6899u16.saturating_sub(v.cost / 3)))
+                    })
+                    .map(|(span, score)| (span, score, v))
             })
     } else {
         None
@@ -592,13 +743,12 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
             ubiquitous = plan.fragments.iter().all(|f| f.ubiquitous);
             rare = plan.fragments.iter().any(|f| f.idf_bp >= 9000);
         } else if variant.cost > 0
-            && plan
-                .skeleton_variants
-                .first()
-                .is_some_and(|v| v.cost == 0 && verifies(v))
+            && let Some(literal) = plan.skeleton_variants.first()
+            && literal.cost == 0
+            && verifies(literal)
         {
             // Independent literal evidence, without the selected spelling's distance.
-            prefix = Some((0..text.len(), 6000));
+            prefix = Some((0..text.len(), 6000, literal));
         }
     }
     if hits.is_empty() && prefix.is_none() {
@@ -683,9 +833,11 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
     if weak || uncertain_tamil || (short_tamil_edit && distance > 3000 && n >= 2) {
         score = score.min(plan.accept_threshold.saturating_sub(1));
     }
-    if let Some((span, recovered)) = prefix
+    let mut charged = (variant, Some(distance));
+    if let Some((span, recovered, repaired)) = prefix
         && (hits.is_empty() || recovered > score)
     {
+        charged = (repaired, None);
         hits = vec![span];
         score = recovered;
         ord = 10_000;
@@ -707,6 +859,8 @@ pub(crate) fn score(plan: &QueryPlan, candidate: &Candidate, variant: &Variant) 
         score,
         evidence,
         spans: highlights(&candidate.original_text, &hits, version),
+        variant: charged.0,
+        distance: charged.1,
     })
 }
 

@@ -7,6 +7,7 @@ packages:
   - benchmarks/thiruppugazh/harness
   - benchmarks/thiruppugazh/baselines
   - benchmarks/thiruppugazh/labels/tools
+  - benchmarks/thirukkural
 
 catalog:
   "@playwright/test": 1.66.0

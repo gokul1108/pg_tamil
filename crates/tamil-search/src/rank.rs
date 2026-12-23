@@ -1,8 +1,8 @@
 //! C10 line and song ranking. Scores are integer basis points.
 use crate::{
     AliasMatch, Branch, Candidate, Evidence, MatchKind, QueryPlan, RankStatus, RankedLine,
-    RankedSong, Ranking, Tier, Verified, align::find_compact, approx, compact_ascii_indexed,
-    verify,
+    RankedSong, Ranking, Tier, Variant, Verified, align::find_compact, approx,
+    compact_ascii_indexed, verify,
 };
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -130,11 +130,19 @@ fn joined(plan: &QueryPlan, a: &Candidate, b: &Candidate) -> bool {
     }
 }
 
-fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
+fn cross_line(
+    plan: &QueryPlan,
+    lines: &[&Candidate],
+    poll: &mut dyn FnMut(),
+) -> Option<RankedSong> {
     let first = lines.first()?;
     let count = plan.fragments.len();
     if count == 1 || (count == 2 && plan.tamil_only) {
-        if let Some(pair) = lines.windows(2).find(|p| joined(plan, p[0], p[1])) {
+        let pair = lines.windows(2).find(|p| {
+            poll();
+            joined(plan, p[0], p[1])
+        });
+        if let Some(pair) = pair {
             return Some(RankedSong {
                 song_id: first.song_id,
                 song_number: first.song_number.clone(),
@@ -155,6 +163,7 @@ fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
     let mut adjacent = None;
     let mut any = vec![None; count];
     for &line in lines {
+        poll();
         let (code, units) = compact_ascii_indexed(&line.keys.normalized);
         let mut all = true;
         for (i, f) in plan.fragments.iter().enumerate() {
@@ -230,6 +239,61 @@ fn cross_line(plan: &QueryPlan, lines: &[&Candidate]) -> Option<RankedSong> {
     Some(song)
 }
 
+/// The best pair of consecutive lines that a misspelled Latin query runs
+/// across. `candidates` holds one song in input order.
+fn approximate_crossing(
+    words: &approx::Words,
+    candidates: &[&Candidate],
+    poll: &mut dyn FnMut(),
+) -> Option<RankedSong> {
+    // Several branches can fetch one line. The first candidate stands for it.
+    let mut lines = BTreeMap::new();
+    for &c in candidates {
+        lines.entry((c.source_revision, c.line_no)).or_insert(c);
+    }
+    let lines: Vec<_> = lines.into_values().collect();
+    let follows = |a: &Candidate, b: &Candidate| {
+        a.source_revision == b.source_revision
+            && a.line_no.checked_add(1) == Some(b.line_no)
+            && a.line_id != b.line_id
+    };
+    let mut best: Option<(u16, &[&Candidate])> = None;
+    // The second line of one pair is often the first line of the next.
+    let mut previous = None;
+    for pair in lines.windows(2) {
+        poll();
+        let (a, b) = (pair[0], pair[1]);
+        if !follows(a, b) {
+            previous = None;
+            continue;
+        }
+        let first = previous.unwrap_or_else(|| words.sides(&a.keys.roman_skeleton, poll));
+        let second = words.sides(&b.keys.roman_skeleton, poll);
+        if let Some(score) = words.crossing(&first, &second)
+            && best.is_none_or(|(top, _)| score > top)
+        {
+            best = Some((score, pair));
+        }
+        previous = Some(second);
+    }
+    let (score, pair) = best?;
+    // A second line that adds nothing is no crossing.
+    if lines
+        .iter()
+        .any(|c| words.alone(&c.keys.roman_skeleton, poll) >= Some(score))
+    {
+        return None;
+    }
+    Some(RankedSong {
+        song_id: pair[0].song_id,
+        song_number: pair[0].song_number.clone(),
+        score,
+        match_kind: MatchKind::CrossLine,
+        supporting_line_ids: pair.iter().map(|c| c.line_id).collect(),
+        supporting_line_nos: pair.iter().map(|c| c.line_no).collect(),
+    })
+}
+
 fn append_support(song: &mut RankedSong, id: i64, no: i32) {
     if !song.supporting_line_ids.contains(&id) {
         song.supporting_line_ids.push(id);
@@ -237,7 +301,12 @@ fn append_support(song: &mut RankedSong, id: i64, no: i32) {
     }
 }
 
-fn songs(plan: &QueryPlan, results: &[RankedLine], candidates: &[Candidate]) -> Vec<RankedSong> {
+fn songs(
+    plan: &QueryPlan,
+    results: &[RankedLine],
+    candidates: &[Candidate],
+    poll: &mut dyn FnMut(),
+) -> Vec<RankedSong> {
     let mut songs = BTreeMap::new();
     for r in results {
         let song = songs.entry(r.song_id).or_insert_with(|| RankedSong {
@@ -253,18 +322,28 @@ fn songs(plan: &QueryPlan, results: &[RankedLine], candidates: &[Candidate]) -> 
         song.supporting_line_nos.push(r.line_no);
     }
     if !plan.fragments.is_empty() {
+        let words = approx::Words::of(plan);
         let mut groups = BTreeMap::new();
-        for c in candidates.iter().filter(|c| c.branch == Branch::D) {
+        for c in candidates
+            .iter()
+            .filter(|c| c.branch == Branch::D || words.is_some())
+        {
             groups.entry(c.song_id).or_insert_with(Vec::new).push(c);
         }
-        for (id, mut lines) in groups {
-            lines.sort_by_key(|c| c.line_no);
-            let Some(cross) = cross_line(plan, &lines) else {
+        for (id, lines) in groups {
+            let mut exact: Vec<_> = lines
+                .iter()
+                .copied()
+                .filter(|c| c.branch == Branch::D)
+                .collect();
+            exact.sort_by_key(|c| c.line_no);
+            let accepted = |song: &RankedSong| song.score >= plan.accept_threshold;
+            let cross = cross_line(plan, &exact, poll)
+                .filter(accepted)
+                .or_else(|| approximate_crossing(words.as_ref()?, &lines, poll).filter(accepted));
+            let Some(cross) = cross else {
                 continue;
             };
-            if cross.score < plan.accept_threshold {
-                continue;
-            }
             if let Some(song) = songs.get_mut(&id) {
                 if cross.score > song.score {
                     song.score = cross.score;
@@ -293,6 +372,24 @@ pub fn rank(plan: &QueryPlan, candidates: &[Candidate]) -> Ranking {
     rank_with_sources(plan, candidates).0
 }
 
+/// [`rank`], calling `poll` before the work on each candidate. The PostgreSQL
+/// extension checks for cancellation there. `poll` cannot change the result.
+#[doc(hidden)]
+pub fn rank_polled(plan: &QueryPlan, candidates: &[Candidate], poll: &mut dyn FnMut()) -> Ranking {
+    ranked(plan, candidates, poll).0
+}
+
+/// The variant and trigram distance that [`rank`] charged an approximate hit
+/// for. A verified repair has no distance. For `tamil_explain_match`.
+#[doc(hidden)]
+pub fn approximate_charge<'a>(
+    plan: &'a QueryPlan,
+    candidate: &Candidate,
+) -> Option<(&'a Variant, Option<u16>)> {
+    let variant = plan.skeleton_variants.get(candidate.variant_index?)?;
+    approx::score(plan, candidate, variant).map(|a| (a.variant, a.distance))
+}
+
 /// Give span adapters the source selected by the same C10 tie-breaks as the
 /// ranking. Reconstructing it from the line ID and revision can be ambiguous
 /// when the caller supplies conflicting candidates.
@@ -301,8 +398,17 @@ pub fn rank_with_sources<'a>(
     plan: &QueryPlan,
     candidates: &'a [Candidate],
 ) -> (Ranking, BTreeMap<i64, &'a str>) {
+    ranked(plan, candidates, &mut || {})
+}
+
+fn ranked<'a>(
+    plan: &QueryPlan,
+    candidates: &'a [Candidate],
+    poll: &mut dyn FnMut(),
+) -> (Ranking, BTreeMap<i64, &'a str>) {
     let mut best = BTreeMap::new();
     for c in candidates {
+        poll();
         let Some(hit) = line(plan, c) else {
             continue;
         };
@@ -331,7 +437,7 @@ pub fn rank_with_sources<'a>(
         .unzip();
     results.sort_by_key(|r| (Reverse(r.score), r.tier, r.song_id, r.line_no));
     let accepted = results.partition_point(|r| r.score >= plan.accept_threshold);
-    let songs = songs(plan, &results[..accepted], candidates);
+    let songs = songs(plan, &results[..accepted], candidates, poll);
     let ranking = if accepted == 0 && songs.is_empty() {
         results.truncate(3);
         Ranking {

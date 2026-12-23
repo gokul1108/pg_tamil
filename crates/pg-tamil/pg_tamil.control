@@ -1,0 +1,5 @@
+comment = 'Tamil and Tanglish text analysis and line search'
+default_version = '@CARGO_VERSION@'
+module_pathname = '$libdir/pg_tamil'
+relocatable = true
+superuser = true

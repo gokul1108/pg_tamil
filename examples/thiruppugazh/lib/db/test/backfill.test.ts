@@ -62,6 +62,15 @@ test('backfill writes every unedited song and refreshes every touched edition', 
   expect((await loadTermStats(db.pool, 1, second)).song_count).toBe(1);
 });
 
+// Statistics are built after the import commits, so a stop between the two
+// leaves an edition without them. The importer and docker/example rely on this.
+test('importing again completes an interrupted import', async () => {
+  await db.pool.query('TRUNCATE term_stats, corpus_stats');
+  expect((await importEditionWithKeys(db.pool, sample)).editionId).toBe(edition);
+  expect((await loadTermStats(db.pool, 1, edition)).song_count).toBe(5);
+  expect((await db.pool.query('SELECT * FROM song_lines')).rowCount).toBe(11);
+});
+
 test('unsupported versions and invalid batch sizes fail before changing data', async () => {
   await expect(backfill(db.pool, 2, { batchSize: 200 })).rejects.toThrow('UnknownRulesVersion');
   await expect(backfill(db.pool, 1, { batchSize: 0 })).rejects.toThrow('batchSize');

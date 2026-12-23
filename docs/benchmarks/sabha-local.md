@@ -1,6 +1,6 @@
 # Thiruppugazh local evaluation · 20 December 2026
 
-All 11 previous top-five misses now rank first. Both previously failing negative controls now return no accepted songs. Among 14,473 paired cases, 14,189 of 14,203 positive cases reached the top five. There were 240 negative controls and 30 unscored ambiguous queries. The pooled score reflects the mix of synthetic queries, including cases used for tuning. Use the separate samples below to judge generalization.
+All 11 previous top-five misses now rank first. Both previously failing negative controls now return no accepted songs. Among 14,473 paired cases, 14,189 of 14,203 positive cases reached the top five. There were 240 negative controls and 30 unscored ambiguous queries. The pooled score reflects the mix of synthetic queries, including cases used for tuning. All queries were generated, so these figures show regressions between versions. **They do not show how well the search serves real readers.** The separate samples below are generated checks that were not used for tuning.
 
 ## Retrieval by song
 

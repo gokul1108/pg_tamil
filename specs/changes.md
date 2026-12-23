@@ -299,3 +299,96 @@ The owner asked for the code of both tasks before their data inputs exist, and t
 - **Cross-line queries.** They are correct when the song is right and its supporting lines include every expected line (plan §6). Song Hit@5 is still shown.
 - **Final runs are refused for now.** Reports run on a fresh import, which has no approved aliases. G8 must score with the frozen aliases, because an alias can turn a correct abstention into a confident wrong answer. Even an authorized `--split test --final` therefore stops before scoring. Before G8, add: a frozen alias file that is checked and loaded, the G8 thresholds, the research targets, and the corpus, alias, bundle and code hashes in one report from one run.
 - **Review.** One GPT-6.3 Astra high run returned CHANGES with eight important findings and one minor. The main session fixed six. The two G8 findings are covered by the refusal above. The minor one is deferred: a parse error on the operator's own terminal can quote part of a malformed label.
+
+## Implementation notes · Phase 6 (22 December 2026)
+
+**Order of work.** G4 is still open. After hearing that nothing was left to build before it, the owner said "go ahead with the next stages" (22 December 2026). The main session read this as approval to build phase 6 ahead of the gate. The work is on the branch `phase6/native-extension` and is not merged. This does not decide G4, and a NO-GO there means the branch is not merged.
+
+The plan and T6.1 leave some behaviour open. These are the choices made:
+
+- **`tamil_length`** counts C3 units. Each Tamil letter counts once, and so does every other character, including spaces and stray marks. Without Tamil it equals `length()`.
+- **`tamil_letters` and `tamil_length`** do not normalize, as in C3 and the WASM adapter.
+- **`tamil_candidates`** returns the C8 whole-query variants as readable text, not as encoded keys. It merges both C8 lists, because the skeleton list drops variants that differ only in a doubled consonant. The compact list of a mixed query holds only its Tamil words, so the other words are put back from the query.
+- **`tamil_explain_match`** plans with empty statistics and ranks the one line with `rank`, as if search had retrieved it. It does not say whether search would retrieve the line, because C15 retrieval depends on the other lines. It uses a line number other than 1, so the score leaves out the C10 bonus for opening lines. It covers neither aliases nor matches across two lines. `penalties` names the variant whose cost is in the score. `skeleton_distance_bp` is `null` when a verified repair set the score, because a repair is not charged for distance. Its spans carry `"unit": "char"`: 1-based characters with an exclusive end, as C4 defines for SQL.
+- **Trigram distance.** Branch C scores depend on the `pg_trgm` word distance. The extension must not depend on `pg_trgm` or on the caller's `search_path`, so `crates/pg-tamil/src/trgm.rs` ports that calculation. A test compares it with the real `pg_trgm` for every pair of fixture skeletons on each major.
+- **`InvalidInput`.** Values that SQL typing lets through raise it with SQLSTATE 22023, as in the WASM adapter: a negative version, a profile other than `literature`, and `jsonb` that has the wrong shape, an unsafe integer, or a number or depth that Rust cannot read.
+- **Limits.** Any caller can pass any `jsonb`, so `tamil_rank` rejects a plan or candidate larger than C1 and C8 allow, and more than 2,500 candidates, which is the sum of the C15 budgets. A `jsonb` argument may hold 64 MiB, a statistics term 512 bytes, and text for the functions without a C1 limit 1 MiB. Ranking and building statistics check for cancellation in every loop, through hidden `*_polled` functions in `tamil-search`. The hooks cannot change a result.
+- **pgrx 0.19.5.** pgrx 0.20 needs Rust 1.99.1 and the workspace pins 1.98.1.
+- **Own workspace.** `crates/pg-tamil` has its own lockfile, so `cargo test --workspace` does not need PostgreSQL headers. `scripts/pgrx.sh` runs it in the image that CI uses.
+- **Run E.** "All in PostgreSQL" covers planning, the C15 queries and ranking. The application still sends the C15 statements and passes the candidates to `tamil_rank`, because their orchestration is TypeScript that a server-side copy would have to duplicate. `searchEdition` takes an optional engine, so Runs D and E share all other code and the comparison covers the full response.
+- **Ports.** `docker/compose.yml` now publishes its databases on 127.0.0.1 only.
+
+**Review.** GPT 6.3 Astra (high) reviewed phase 6 once and asked for changes: seven important and five minor. All twelve are fixed, each with a test where a test can show it. There was no second round.
+
+- CI built the wrong image stage.
+- Valid plans with long whitespace around the query were refused.
+- `tamil_explain_match` could give another score than search, and could name a variant that did not set the score.
+- `jsonb` that Rust cannot read raised an internal error, records given as arrays were accepted, and IDs were not checked.
+- Some work had no upper bound or could not be cancelled.
+- Run E did not check spans or the timed answers. The parity adapter did not check that `DETAIL` is canonical.
+- `tamil_candidates` left out some variants of mixed queries, and G6 lacked the details needed to repeat its rehearsal.
+
+## Implementation notes · Phase 8 (22 December 2026)
+
+Built on `phase6/native-extension` with the same standing as phase 6: not merged, and G8 stays open.
+
+- **Sample edition.** The T0.3 table marked line 2 of song 6 as synthetic. It is a genuine line, so the fixture, the table and the test now say so. The sample still holds two real lines of one song, which is the limit until H0. No search output changed.
+- **Ported code.** `trgm.rs` ports part of `pg_trgm`, so [NOTICE](../NOTICE) now carries the PostgreSQL notice.
+- **Example.** `docker/example` runs the app from source with `docker compose`. Only the app's port is published, on 127.0.0.1. The app gets the reader connection, its image holds no password file, and its network reaches only PgBouncer.
+- **Guides.** The Tamil guide is a draft until a Tamil reader from Q.1 has reviewed it.
+- **Audit.** [docs/licences.md](../docs/licences.md) is complete for code and dependencies. The rows on lyric text and reader spellings wait for the owner (H0, Q.1). CI runs `cargo deny` on both lockfiles.
+
+**Review.** GPT 6.3 Astra (high) reviewed phase 8 once and asked for changes: seven important and eight minor. All fifteen are fixed. There was no second round.
+
+- The example's app image contained the compose file with the owner password, and the app could reach PostgreSQL directly.
+- An import that stopped before its statistics were built was never completed by the example's setup.
+- The upgrade test compared only with the current Rust code. It now checks Rust against the hand-derived fixtures first, and fixed answers for the three functions without parity fixtures.
+- The operations guide mixed up rolling back SQL objects and rolling back the library. Going back to an older library is still untested, because there is no earlier release.
+- An unknown profile was repeated in the error whatever its size. While fixing this we found the same with JSON names, so all messages are now cut at 300 bytes.
+- The guides and the audit had wrong or too broad statements on `NULL`, volatility, limits, Neon approval, benchmark reports and rate limits.
+
+## Implementation notes · Thirukkural benchmark (22 December 2026)
+
+The owner asked for a benchmark on Project Madurai's Thirukkural. It is an extra check in [benchmarks/thirukkural](../benchmarks/thirukkural/README.md) and decides no gate.
+
+- **Text.** The limit of two real lines per song protects the Thiruppugazh edition until H0. It does not apply here, because the texts are published for distribution. Project Madurai asks to be contacted before online distribution, which is still open.
+- **Labels.** A script builds the queries, so every label stays `proposed` with no votes. They never enter `benchmarks/thiruppugazh/labels`, and the evaluation loader would refuse them.
+- **Finding.** A whole kural in Tanglish was answered in 153 of 200 cases. In the other 47 the right kural was among the candidates and there was no confident answer. CR-15 fixes this.
+- **CI** now also runs on pushes to `phase6/**`.
+
+**Review.** GPT 6.3 Astra (high) reviewed the benchmark once and asked for changes: four important and five minor. All nine are fixed. There was no second round. The figures above come from the run after the fixes.
+
+- Some Tanglish lines break at another word than the searched edition, so their labels were wrong. They are now left out by a check that does not use pg_tamil.
+- The list of misses called a right kural with another line an unrelated one.
+- The follow-up figures and the extension check came from scripts that were not in the repository. The command now produces them.
+- The Nālaṭiyār lines were an edited extract without credit. The unchanged page is now included and credited, and the audit row is open.
+
+## CR-15 · Misspelled Latin queries across two lines
+
+- **Requested by the owner** on 22 December 2026, after the Thirukkural benchmark. A Latin query that runs from one line into the next was accepted only if every word matched exactly. One different spelling, or one word of fewer than three letters, rejected it.
+- **Contract diff.** C10 adds the *approximate crossing*. It uses lines that were already fetched, needs evidence on both of two consecutive lines, and scores 5699 to 5999, always below an exact crossing. No change to C15, schema, stored keys, rules bundle, thresholds or response shapes. Queries with a Tamil word are not affected.
+- **Affected tasks.** T4.3 (ranking), T6.1 and T6.3 (the extension uses the same core). Fixtures `rank-047` to `rank-051` are computed by hand from the contract.
+- **Result.** Round 3 of the [Thirukkural benchmark](../benchmarks/thirukkural/README.md) compares before and after on new queries: whole kurals in Tanglish 87.0% to 100%, with two typing mistakes 6.0% to 98.0%. 800 queries without a right answer got the same single wrong answer before and after. Anyone can repeat the figures for the new version with `pnpm bench:kural --round 3 --out <new.md>`. The figures for the old version need the code of commit `a74919e`.
+- These are generated queries. They do not count for G4.
+
+**Review.** GPT 6.3 Astra (high) reviewed CR-15 once and asked for changes: four important and five minor. There was no second round.
+
+- *Common words.* One short or misspelled word was enough to avoid the ubiquitous cap. Each line now needs an exact word of at least four letters that is not ubiquitous.
+- *One line is enough.* A song could get a crossing although one of its lines matched the whole query, for example a refrain or `sing along sing along`. The pair must now score higher than any single line of the song.
+- *Unrelated halves.* The first line of kural 1 with the second line of kural 1103 can still count as kural 1. Two stricter rules were measured on the development half of new cases. Requiring two exact words on each line lost 122 of 610 right kurals and 114 of 952 right songs to avoid one of 2 wrong answers. Counting inexact words at three quarters in the 60% rule lost 12 and 8 and avoided none. So the limits stay, and the benchmark now has a set of mixed kurals.
+- *Claims.* This section said that the figures below could be repeated with round 2, and the benchmark said that nobody had tuned for its text. Both were wrong.
+- *Minor.* A line of another revision between the two lines no longer hides the pair. Skeletons that are not ASCII are refused. The extension checks for cancellation at every word. The warm-up count, the number of aligned lines and the description of neighbouring lines are corrected.
+
+**Exploratory figures.** They come from temporary scripts that are not in the repository, so they cannot be repeated from it. The song cases use the private corpus. "Kept apart" means not looked at until the final rule was chosen.
+
+| Generated cases | Before | After |
+|---|---:|---:|
+| Whole kurals with two typing mistakes, right kural first, kept apart | 47 / 645 | 616 / 645 |
+| Two lines in a row of the 1,338 songs, two mistakes, right song first, kept apart | 90 / 1,000 | 963 / 1,000 |
+| One line each of two kurals, answered as one kural, kept apart | 0 / 1,500 | 1 / 1,500 |
+| One line each of two songs, answered as one passage, kept apart | 0 / 1,500 | 0 / 1,500 |
+| Random English words, any confident answer, kept apart | 0 / 1,000 | 0 / 1,000 |
+| Couplets of another work, any confident answer | 0 / 5,939 | 0 / 5,939 |
+| The 16,521 cases of the 21 December song benchmark that lost first place | | 0 |
+
+Of the 16,521 song cases 16,516 gave an identical answer, and the other 5 kept their rank.

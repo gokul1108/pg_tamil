@@ -1,0 +1,89 @@
+# The search page at http://localhost:3000, from a clean clone:
+#
+#   docker compose -f docker/example/compose.yml up --build
+#
+# If port 3000 is taken, put APP_PORT=3400 or another free port in front.
+#
+# The passwords here are public, for a demonstration on one machine. Never
+# reuse this file for a real deployment. The databases are not published, and
+# the app can reach only PgBouncer, which knows only the reader.
+name: pg-tamil-example
+
+services:
+  postgres:
+    image: pg-tamil-server:17
+    build:
+      context: ../..
+      dockerfile: docker/pgrx/Dockerfile
+      target: server
+      args:
+        PG_MAJOR: 17
+    environment:
+      POSTGRES_USER: owner
+      POSTGRES_PASSWORD: example-owner
+      POSTGRES_DB: pgtamil
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+    networks: [database]
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: during first start the image runs a temporary server that
+      # listens only on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U owner -d pgtamil"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  setup:
+    image: pg-tamil-example
+    build: &app
+      context: ../..
+      dockerfile: docker/example/Dockerfile
+    command: ["node", "/srv/pg-tamil/docker/example/setup.ts"]
+    networks: [database]
+    environment:
+      DATABASE_URL_OWNER: postgres://owner:example-owner@postgres:5432/pgtamil
+      DATABASE_URL_WRITER: postgres://tamil_writer:example-writer@postgres:5432/pgtamil
+      READER_PASSWORD: example-reader
+      WRITER_PASSWORD: example-writer
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Transaction pooling, as on managed PostgreSQL.
+  pgbouncer:
+    image: edoburu/pgbouncer@sha256:8638aa563607256d3c7440437534195f1066a92b68015d89ae9d6b935b444a6d # PgBouncer 1.26.1
+    networks: [database, front]
+    volumes:
+      - ./pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      # A query, because pg_isready does not notice an unreachable database.
+      test: ["CMD-SHELL", "PGPASSWORD=example-reader psql -h 127.0.0.1 -U tamil_reader -d pgtamil -Atc 'SELECT 1'"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    image: pg-tamil-example
+    build: *app
+    networks: [front]
+    environment:
+      DATABASE_URL_READER: postgres://tamil_reader:example-reader@pgbouncer:5432/pgtamil
+      EDITION_REVISIONS: '{"pilot-edition":"2026-12-01"}'
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+
+networks:
+  database:
+    internal: true
+  front:
+
+volumes:
+  data:

@@ -1,0 +1,11 @@
+# Only what `cargo pgrx package` reads. Cargo.toml at the root lists every
+# workspace member, so their manifests have to exist.
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!bindings/wasm/Cargo.toml
+!bindings/wasm/src
+!crates
+crates/tamil-core/fuzz
+!resources/rules

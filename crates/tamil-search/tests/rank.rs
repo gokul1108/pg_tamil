@@ -3,7 +3,7 @@ use serde::Deserialize;
 use tamil_search::ByteSpan;
 use tamil_search::{
     Candidate, Evidence::*, MatchKind, QueryPlan, RankStatus, Ranking, RulesVersion, TermStats,
-    Tier, plan_query, rank,
+    Tier, plan_query, rank, rank_polled,
 };
 
 #[derive(Deserialize)]
@@ -490,4 +490,225 @@ fn incomplete_retroflex_prefix_preserves_exact_opening_precedence() {
     let unrelated = approximate_case("chinthur", "சிந்துவி", 2857);
     assert!(exact.results[0].score > partial.results[0].score);
     assert!(partial.results[0].score > unrelated.results[0].score);
+}
+
+// The PostgreSQL extension stops a cancelled ranking in `poll`, so both loops
+// over the candidates have to call it, without changing any result.
+#[test]
+fn rank_polled_polls_every_loop_and_matches_rank() {
+    let mut second_loop = false;
+    for line in include_str!("../../../fixtures/ranking/v1.jsonl").lines() {
+        let c: Input = serde_json::from_str(line).unwrap();
+        let mut polls = 0;
+        let got = rank_polled(&c.plan, &c.candidates, &mut || polls += 1);
+        assert_eq!(got, rank(&c.plan, &c.candidates));
+        assert!(polls >= c.candidates.len());
+        second_loop |= polls > c.candidates.len();
+    }
+    assert!(second_loop);
+}
+
+// Building statistics is the other long loop that a caller can ask for.
+#[test]
+fn term_stats_new_polled_polls_every_term_and_matches_new() {
+    let terms = vec![("முருகன்".to_owned(), 2), ("vel".to_owned(), 1)];
+    let mut polls = 0;
+    let got = TermStats::new_polled(3, terms.clone(), &mut || polls += 1);
+    assert_eq!(got, TermStats::new(3, terms));
+    assert_eq!(polls, 2);
+}
+
+// CR-15. Kural 296 as another project spells it: the glide is `i`, not `y`.
+const PAIR: [&str; 2] = ["பொய்யாமை அன்ன புகழில்லை எய்யாமை", "எல்லா அறமும் தரும்"];
+const PAIR_QUERY: &str = "poiyaamai anna pukazhillai eyyaamai ellaa aramun tharum";
+
+/// Branch C hits on the lines of one song. No fixture distance matters to a crossing.
+fn fetched(lines: &[&str]) -> Vec<Candidate> {
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, text)| Candidate {
+            line_id: 100 + i as i64,
+            line_no: 1 + i as i32,
+            original_text: (*text).to_owned(),
+            keys: tamil_search::line_keys(text, RulesVersion::V1).unwrap(),
+            variant_index: Some(0),
+            skeleton_distance_bp: Some(6000),
+            ..input(7).candidates.remove(0)
+        })
+        .collect()
+}
+fn crossing(query: &str, candidates: &[Candidate]) -> Ranking {
+    let plan = plan_query(query, RulesVersion::V1, &TermStats::empty()).unwrap();
+    rank(&plan, candidates)
+}
+
+#[test]
+fn misspelled_words_can_cross_two_lines() {
+    let r = crossing(PAIR_QUERY, &fetched(&PAIR));
+    assert_eq!(r.status, RankStatus::Ok);
+    assert!(r.results.is_empty());
+    assert_eq!(r.songs[0].match_kind, MatchKind::CrossLine);
+    assert_eq!(r.songs[0].supporting_line_nos, [1, 2]);
+    // 5000 + 999 * (4 + 6/4) / 7: `poiyamai` and `aramun` are inexact, and `ela` does not match.
+    assert_eq!(r.songs[0].score, 5784);
+}
+#[test]
+fn a_word_below_three_letters_does_not_prevent_a_crossing() {
+    // Branch D needs a pattern for every word, and `oo` has none.
+    let query = "poyyaamai anna pukazhillai oo eyyaamai ellaa aramum tharum";
+    assert_eq!(crossing(query, &fetched(&PAIR)).songs.len(), 1);
+}
+#[test]
+fn approximate_crossing_needs_consecutive_lines_of_one_revision() {
+    let mut lines = fetched(&PAIR);
+    lines[1].line_no += 1;
+    assert!(crossing(PAIR_QUERY, &lines).songs.is_empty());
+    lines[1].line_no -= 1;
+    lines[1].source_revision += 1;
+    assert!(crossing(PAIR_QUERY, &lines).songs.is_empty());
+    lines[1].source_revision -= 1;
+    lines[1].song_id += 1;
+    assert!(crossing(PAIR_QUERY, &lines).songs.is_empty());
+}
+#[test]
+fn approximate_crossing_keeps_the_word_order() {
+    let swapped = "ellaa aramun tharum poiyaamai anna pukazhillai eyyaamai";
+    assert!(crossing(swapped, &fetched(&PAIR)).songs.is_empty());
+}
+#[test]
+fn each_line_of_an_approximate_crossing_needs_its_own_evidence() {
+    // The second half belongs to another kural.
+    let half = "poiyaamai anna pukazhillai eyyaamai kuzhavi marungin kizhavadhaakum";
+    assert!(crossing(half, &fetched(&PAIR)).songs.is_empty());
+    // One matching word on the second line is not enough.
+    let one = "poiyaamai anna pukazhillai eyyaamai kuzhavi marungin tharum";
+    assert!(crossing(one, &fetched(&PAIR)).songs.is_empty());
+    assert!(
+        crossing("pukazhillai eyyaamai ellaa", &fetched(&PAIR))
+            .songs
+            .is_empty()
+    );
+}
+#[test]
+fn approximate_crossing_does_not_apply_to_tamil_words() {
+    let mixed = "பொய்யாமைய் anna pukazhillai eyyaamai ellaa aramun tharum";
+    assert!(crossing(mixed, &fetched(&PAIR)).songs.is_empty());
+}
+#[test]
+fn approximate_crossing_is_capped_for_ubiquitous_words() {
+    let mut plan = plan_query(PAIR_QUERY, RulesVersion::V1, &TermStats::empty()).unwrap();
+    for f in &mut plan.fragments {
+        f.ubiquitous = true;
+    }
+    assert!(rank(&plan, &fetched(&PAIR)).songs.is_empty());
+    for f in &mut plan.fragments {
+        (f.ubiquitous, f.idf_bp) = (false, 0);
+    }
+    assert!(rank(&plan, &fetched(&PAIR)).songs.is_empty());
+}
+#[test]
+fn an_exact_crossing_scores_above_an_approximate_one() {
+    let exact = "poyyaamai anna pukazhillai eyyaamai ellaa aramum tharum";
+    let score = |branch| {
+        let mut lines = fetched(&PAIR);
+        for c in &mut lines {
+            (c.branch, c.skeleton_distance_bp, c.variant_index) = branch;
+        }
+        crossing(exact, &lines).songs[0].score
+    };
+    assert_eq!(score((tamil_search::Branch::D, None, None)), 6000);
+    // 5000 + 999 * 6 / 7. The skeleton folds `ellaa aramum` to `elaramum`. Going backwards,
+    // `aramum` takes the shared `a`, so `ela` does not match.
+    assert_eq!(score((tamil_search::Branch::C, Some(6000), Some(0))), 5856);
+}
+#[test]
+fn the_best_pair_of_a_song_wins_and_duplicates_are_ignored() {
+    let mut lines = fetched(&["பொய்யாமை அன்ன புகழில்லை", "எல்லா அறமும் தரும்", PAIR[0], PAIR[1]]);
+    lines.push(lines[2].clone());
+    assert_eq!(
+        crossing(PAIR_QUERY, &lines).songs[0].supporting_line_nos,
+        [3, 4]
+    );
+}
+
+/// Ranks lines with statistics in which each of `common` is in every one of 100 lines.
+fn crossing_with(common: &[&str], query: &str, candidates: &[Candidate]) -> Ranking {
+    let terms = common.iter().map(|t| ((*t).to_owned(), 100)).collect();
+    let stats = TermStats::new(100, terms).unwrap();
+    let plan = plan_query(query, RulesVersion::V1, &stats).unwrap();
+    rank(&plan, candidates)
+}
+/// A song can also be listed for one of its lines alone.
+fn crosses(r: &Ranking) -> bool {
+    r.songs.iter().any(|s| s.match_kind == MatchKind::CrossLine)
+}
+#[test]
+fn each_line_of_an_approximate_crossing_needs_a_distinctive_word() {
+    let common = ["முருகா", "வேலா"];
+    let refrain = fetched(&["முருகா வேலா", "முருகா வேலா"]);
+    // `a` is too short to be evidence, and `velan` is only close to a common word.
+    for query in [
+        "muruga vela muruga vela",
+        "muruga vela muruga vela a",
+        "muruga velan muruga vela",
+    ] {
+        assert!(
+            !crosses(&crossing_with(&common, query, &refrain)),
+            "{query}"
+        );
+    }
+    // The second line is distinctive, the first is not.
+    let half = fetched(&["முருகா வேலா", PAIR[1]]);
+    let query = "muruga vela ellaa aramun tharum";
+    assert!(crossing_with(&common, query, &half).songs.is_empty());
+    assert_eq!(crossing(query, &half).songs.len(), 1);
+}
+#[test]
+fn a_line_that_matches_as_much_alone_prevents_an_approximate_crossing() {
+    // The first line holds the whole query, so the second adds nothing.
+    let mut lines = fetched(&["முருகா வேலா சரவண பவ", "சரவண பவ"]);
+    for c in &mut lines {
+        (c.branch, c.skeleton_distance_bp, c.variant_index) = (tamil_search::Branch::D, None, None);
+    }
+    assert!(
+        crossing("muruga vela saravana pava", &lines)
+            .songs
+            .is_empty()
+    );
+    let refrain = fetched(&["முருகா வேலா", "முருகா வேலா"]);
+    assert!(!crosses(&crossing("muruga velan muruga vela", &refrain)));
+    let alike = fetched(&["சிங்கார வேலா அலங்கார வேலா", "சிங்கார முகமே அலங்கார அழகே"]);
+    for query in ["sing along sing along", "sing along and sing along"] {
+        assert!(crossing(query, &alike).songs.is_empty(), "{query}");
+    }
+}
+#[test]
+fn an_approximate_crossing_ignores_conflicting_candidates() {
+    // Another revision between the two lines, and a second text for line 2.
+    let mut lines = fetched(&PAIR);
+    let mut stale = lines[0].clone();
+    (stale.line_id, stale.source_revision) = (200, stale.source_revision + 1);
+    lines.insert(1, stale);
+    let mut other = fetched(&["முருகா", "முருகா"]).remove(1);
+    other.line_id = 201;
+    lines.push(other);
+    assert_eq!(
+        crossing(PAIR_QUERY, &lines).songs[0].supporting_line_ids,
+        [100, 101]
+    );
+}
+#[test]
+fn an_approximate_crossing_needs_ascii_skeletons() {
+    // `plan_query` never makes such a plan, but a caller can pass one.
+    let mut plan =
+        plan_query("abcd abcd abcd abcd", RulesVersion::V1, &TermStats::empty()).unwrap();
+    for t in &mut plan.skeleton_variants[0].tokens {
+        t.skeleton = "éé".to_owned();
+    }
+    let mut lines = fetched(&PAIR);
+    for c in &mut lines {
+        c.keys.roman_skeleton = "éééé".to_owned();
+    }
+    assert!(rank(&plan, &lines).songs.is_empty());
 }

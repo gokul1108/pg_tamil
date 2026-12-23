@@ -14,15 +14,16 @@ export const sha256 = (value: unknown) => createHash('sha256').update(JSON.strin
 
 /**
  * Imports one parsed edition into a disposable database, builds the requested
- * systems on it, and drops the database afterwards. Run D reads as the
+ * systems on it, and drops the database afterwards. `server` defaults to DATABASE_URL. Run D reads as the
  * application's reader role. The other runs use their own SQL as the owner, and
  * only D loads the core, so A–C need no built WASM or generated SQL.
  */
 export async function withEdition<T>(
   manifest: EditionManifest, names: readonly RunName[],
-  fn: (ctx: { systems: SearchSystem[]; url: string; pool: pg.Pool; locale: LocaleGateResult }) => Promise<T>,
+  fn: (ctx: { systems: SearchSystem[]; url: string; pool: pg.Pool; id: number; locale: LocaleGateResult }) => Promise<T>,
+  server?: string,
 ): Promise<T> {
-  const db = await testDatabase();
+  const db = await testDatabase(server);
   const pool = new pg.Pool({ connectionString: db.url });
   const reader = new pg.Pool({ connectionString: db.url, options: '-c role=tamil_reader' });
   for (const p of [pool, reader]) p.on('error', () => console.warn('Idle benchmark database connection lost.'));
@@ -48,7 +49,7 @@ export async function withEdition<T>(
         case 'D': return (await import('./runD.ts')).runD(reader, id, manifest.code);
       }
     }));
-    return await fn({ systems, url: db.url, pool, locale });
+    return await fn({ systems, url: db.url, pool, id, locale });
   } finally {
     try { await Promise.all([pool.end(), reader.end()]); } finally { await db.drop(); }
   }

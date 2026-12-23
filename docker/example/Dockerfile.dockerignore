@@ -1,0 +1,35 @@
+# Only what the app and setup.ts need. The compose file and the PgBouncer
+# files hold the owner and writer passwords, so they stay out of the image.
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!NOTICE
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!crates
+!resources/rules
+!bindings/wasm
+!sql
+!examples/thiruppugazh/app
+!examples/thiruppugazh/importer
+!examples/thiruppugazh/lib
+!fixtures/editions/sample
+!docker/example/setup.ts
+# pnpm checks every workspace member against the lockfile.
+!benchmarks/**/package.json
+
+# Never local secrets, build output or dependencies.
+**/.env*
+**/.npmrc
+**/*.pem
+**/*.key
+**/node_modules
+**/target
+**/.next
+**/dist
+**/pkg
+**/test-results
+**/playwright-report

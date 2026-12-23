@@ -1,6 +1,6 @@
 [package]
 name = "parity-gen"
-description = "Writes native canonical JSONL for native/WASM parity checks"
+description = "Writes native and SQL canonical JSONL for the adapter parity checks"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+postgres.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tamil-core.workspace = true

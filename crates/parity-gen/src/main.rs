@@ -1,6 +1,6 @@
 //! Parity generator (T2.2, T3.7, T4.3; C17 "Parity output").
 //!
-//! `cargo run -p parity-gen -- <fixtures root> <out dir>`
+//! `cargo run -p parity-gen -- [--pgrx] <fixtures root> <out dir>`
 //!
 //! Walks the fixtures root and processes every subdirectory it has a handler
 //! for; it prints the name of each one it skips. For every fixture file of a
@@ -10,15 +10,21 @@
 //! `{"ok":false,"error":{"code":…}}`, in boundary JSON: every span is
 //! converted to UTF-16 with `tamil_core::span` (C4, C18).
 //!
+//! With `--pgrx` the cases run through the SQL functions of the server in
+//! `PG_TAMIL_PGRX_URL` instead (T6.3). See [`pgrx`].
+//!
 //! `bindings/wasm/test/parity.test.ts` writes the same tree for the WASM
 //! adapter and compares the two byte for byte. Adding a fixture directory
 //! means adding a [`Handler`] to [`HANDLERS`] here and the
 //! matching entry to `HANDLERS` in that test.
 
+mod pgrx;
+
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
+use postgres::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tamil_core::{AnalysisError, RulesVersion, span};
@@ -30,7 +36,8 @@ type CaseFn = fn(&Value) -> Result<Value, String>;
 /// A fixture subdirectory and the files in it that parity covers.
 struct Handler {
     dir: &'static str,
-    files: &'static [(&'static str, CaseFn)],
+    /// File name, native case and SQL case.
+    files: &'static [(&'static str, CaseFn, pgrx::CaseFn)],
 }
 
 /// Every fixture subdirectory parity covers. Must match `HANDLERS` in
@@ -38,22 +45,22 @@ struct Handler {
 const HANDLERS: &[Handler] = &[
     Handler {
         dir: "keys",
-        files: &[("v1.jsonl", keys_case)],
+        files: &[("v1.jsonl", keys_case, pgrx::keys_case)],
     },
     Handler {
         dir: "queries",
-        files: &[("v1.jsonl", queries_case)],
+        files: &[("v1.jsonl", queries_case, pgrx::queries_case)],
     },
     Handler {
         dir: "ranking",
-        files: &[("v1.jsonl", ranking_case)],
+        files: &[("v1.jsonl", ranking_case, pgrx::ranking_case)],
     },
     Handler {
         dir: "unicode",
         files: &[
-            ("normalize.jsonl", normalize_case),
-            ("letters.jsonl", letters_case),
-            ("tokens.jsonl", tokens_case),
+            ("normalize.jsonl", normalize_case, pgrx::normalize_case),
+            ("letters.jsonl", letters_case, pgrx::letters_case),
+            ("tokens.jsonl", tokens_case, pgrx::tokens_case),
         ],
     },
 ];
@@ -62,12 +69,25 @@ const HANDLERS: &[Handler] = &[
 const V1: RulesVersion = RulesVersion::V1;
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let use_pgrx = args.first().is_some_and(|a| a == "--pgrx");
+    if use_pgrx {
+        args.remove(0);
+    }
     let [fixtures, out] = args.as_slice() else {
-        eprintln!("usage: parity-gen <fixtures root> <out dir>");
+        eprintln!("usage: parity-gen [--pgrx] <fixtures root> <out dir>");
         return ExitCode::from(2);
     };
-    match run(Path::new(fixtures), Path::new(out)) {
+    // The URL holds a password, so it never travels as an argument.
+    let client = use_pgrx.then(|| {
+        std::env::var("PG_TAMIL_PGRX_URL")
+            .map_err(|_| "--pgrx needs PG_TAMIL_PGRX_URL".to_owned())
+            .and_then(|url| pgrx::connect(&url))
+    });
+    let result = client
+        .transpose()
+        .and_then(|mut db| run(Path::new(fixtures), Path::new(out), db.as_mut()));
+    match result {
         Ok(n) => {
             println!("parity-gen: wrote {n} files to {out}");
             ExitCode::SUCCESS
@@ -126,7 +146,7 @@ fn check_out_dir(fixtures: &Path, out: &Path) -> Result<(), String> {
 
 /// Writes the parity tree for `fixtures` into `out` (replacing whatever was
 /// there, so no stale file survives) and returns the number of files written.
-fn run(fixtures: &Path, out: &Path) -> Result<usize, String> {
+fn run(fixtures: &Path, out: &Path, mut db: Option<&mut Client>) -> Result<usize, String> {
     check_out_dir(fixtures, out)?;
     let mut dirs = Vec::new();
     for entry in fs::read_dir(fixtures).map_err(|e| format!("{}: {e}", fixtures.display()))? {
@@ -160,16 +180,20 @@ fn run(fixtures: &Path, out: &Path) -> Result<usize, String> {
                 .file_name()
                 .to_string_lossy()
                 .into_owned();
-            if name.ends_with(".jsonl") && !handler.files.iter().any(|(f, _)| *f == name) {
+            if name.ends_with(".jsonl") && !handler.files.iter().any(|(f, _, _)| *f == name) {
                 return Err(format!("{dir}/{name} has no parity handler"));
             }
         }
         let out_dir = out.join(dir);
         fs::create_dir_all(&out_dir).map_err(|e| format!("{}: {e}", out_dir.display()))?;
-        for (file, case) in handler.files {
+        for (file, native, sql) in handler.files {
             let src = fixtures.join(dir).join(file);
             let text = fs::read_to_string(&src).map_err(|e| format!("{}: {e}", src.display()))?;
-            let body = render_file(&text, *case).map_err(|e| format!("{}: {e}", src.display()))?;
+            let body = match db.as_deref_mut() {
+                Some(db) => render_file(&text, |c| sql(db, c)),
+                None => render_file(&text, native),
+            }
+            .map_err(|e| format!("{}: {e}", src.display()))?;
             let dst = out_dir.join(file);
             fs::write(&dst, body).map_err(|e| format!("{}: {e}", dst.display()))?;
             written += 1;
@@ -182,7 +206,10 @@ fn run(fixtures: &Path, out: &Path) -> Result<usize, String> {
 /// case. Lines are split on LF and empty lines are skipped, exactly as the
 /// WASM side does. A file with no case is an error, so parity can never pass
 /// on empty output.
-fn render_file(text: &str, case: CaseFn) -> Result<String, String> {
+fn render_file(
+    text: &str,
+    mut case: impl FnMut(&Value) -> Result<Value, String>,
+) -> Result<String, String> {
     let mut body = String::new();
     let mut cases = 0;
     for (i, line) in text.split('\n').filter(|l| !l.is_empty()).enumerate() {

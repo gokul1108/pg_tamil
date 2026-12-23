@@ -1,0 +1,46 @@
+# Not a member of the root workspace: building it needs PostgreSQL headers and
+# cargo-pgrx (docker/pgrx), which `cargo test --workspace` must not require.
+# It has its own Cargo.lock.
+[workspace]
+
+[package]
+name = "pg-tamil"
+description = "pg_tamil: Tamil and Tanglish text analysis and line search for PostgreSQL"
+version = "1.0.1"
+edition = "2024"
+rust-version = "1.98.1"
+license = "Apache-2.0"
+repository = "https://github.com/gokul1108/pg_tamil"
+publish = false
+
+[lib]
+name = "pg_tamil"
+crate-type = ["cdylib", "lib"]
+
+[features]
+default = ["pg17"]
+pg16 = ["pgrx/pg16", "pgrx-tests/pg16"]
+pg17 = ["pgrx/pg17", "pgrx-tests/pg17"]
+pg18 = ["pgrx/pg18", "pgrx-tests/pg18"]
+pg_test = []
+
+[dependencies]
+# Exact pins. pgrx must match cargo-pgrx in docker/pgrx/Dockerfile.
+pgrx = "=0.19.5"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tamil-core = { path = "../tamil-core" }
+tamil-search = { path = "../tamil-search" }
+
+[dev-dependencies]
+pgrx-tests = "=0.19.5"
+
+# pgrx turns a Rust panic into a PostgreSQL ERROR by unwinding.
+[profile.dev]
+panic = "unwind"
+
+[profile.release]
+panic = "unwind"
+opt-level = 3
+lto = true
+codegen-units = 1

@@ -19,6 +19,8 @@
     "neon:latency": "node scripts/neon-latency.ts",
     "pretest:neon": "pnpm --filter @pg-tamil/lib build",
     "test:neon": "node --test scripts/neon-latency.test.ts",
+    "pretest:pgrx-upgrade": "cargo test -q -p tamil-core -p tamil-search",
+    "test:pgrx-upgrade": "node --test scripts/pgrx-upgrade.test.ts",
     "labels:from-csv": "node benchmarks/thiruppugazh/labels/tools/src/fromCsv.ts",
     "labels:freeze-check": "node benchmarks/thiruppugazh/labels/tools/src/freezeCheck.ts",
     "labels:kappa": "node benchmarks/thiruppugazh/labels/tools/src/kappa.ts",
@@ -27,7 +29,11 @@
     "bench:baselines": "node benchmarks/thiruppugazh/baselines/src/cli.ts",
     "prebench:compare": "pnpm --filter @pg-tamil/lib build",
     "bench:compare": "node benchmarks/thiruppugazh/baselines/src/compare.ts",
+    "prebench:native": "pnpm --filter @pg-tamil/lib build",
+    "bench:native": "node benchmarks/thiruppugazh/baselines/src/runE.ts",
     "prebench:report": "pnpm --filter @pg-tamil/lib build",
+    "prebench:kural": "pnpm --filter @pg-tamil/lib build",
+    "bench:kural": "node benchmarks/thirukkural/src/cli.ts",
     "bench:report": "node benchmarks/thiruppugazh/baselines/src/fullReport.ts"
   },
   "devDependencies": {

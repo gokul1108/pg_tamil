@@ -4,11 +4,26 @@ Tamil and Tanglish line search for PostgreSQL. It finds `முத்தைத�
 `muthai tharu pathi`, from exact Tamil, and from spacing, typo and புணர்ச்சி variants.
 
 A deterministic Rust core (`crates/tamil-core`, `crates/tamil-search`) is compiled to WASM and
-runs in a Next.js Node.js server on managed PostgreSQL (Neon). A pgrx extension is a later option.
+runs in a Next.js Node.js server on managed PostgreSQL (Neon). An optional
+PostgreSQL extension (`crates/pg-tamil`) offers the same functions in SQL on servers you run yourself.
 
 > **Status:** early implementation. The design is in
 > [`pg_tamil-architecture-plan.md`](pg_tamil-architecture-plan.md) and the implementation specs are
 > in [`specs/`](specs/README.md).
+
+## Quick start
+
+With Docker, from a clean clone:
+
+```sh
+docker compose -f docker/example/compose.yml up --build
+```
+
+Open <http://localhost:3000> and search for `muthai tharu pathi`. The first build takes several
+minutes. If port 3000 is taken, put `APP_PORT=3400` in front of the command. The passwords in the
+example are public, so use it only on your own machine.
+
+**Guides:** [English](docs/en/README.md) · [தமிழ்](docs/ta/README.md) (draft)
 
 ## Layout
 
@@ -16,13 +31,15 @@ runs in a Next.js Node.js server on managed PostgreSQL (Neon). A pgrx extension 
 |---|---|
 | `crates/tamil-core` | Normalization, letters, tokens, spans |
 | `crates/tamil-search` | Keys, query plans, ranking |
-| `crates/parity-gen` | Native output for native/WASM parity checks |
+| `crates/pg-tamil` | PostgreSQL extension (pgrx) for 16, 17 and 18 |
+| `crates/parity-gen` | Native and SQL output for the parity checks |
 | `bindings/wasm` | `@pg-tamil/wasm` |
 | `sql/` | Migrations, roles, locale gate |
 | `examples/thiruppugazh/` | Reference app, importer, data access |
 | `benchmarks/thiruppugazh/` | Evaluation harness, baselines, label tools |
 | `fixtures/` | Editions and independent test fixtures |
-| `docker/` | Local PostgreSQL 17 and PgBouncer (transaction mode) |
+| `docker/` | Local PostgreSQL 17 and PgBouncer (transaction mode), extension images, the example |
+| `docs/` | Guides, operations, gate records, licence audit |
 
 ## Development
 
@@ -96,7 +113,25 @@ Run `pnpm test:neon` after the development setup to exercise the latency runner
 against local PostgreSQL. The [Neon walkthrough](docs/neon.md) separates this
 local check from the billable live measurements required for G5.
 
+## PostgreSQL extension
+
+`scripts/pgrx.sh 17` tests the extension in Docker, so it needs no local pgrx or PostgreSQL
+headers. It also takes 16 and 18. To try the functions:
+
+```sh
+docker compose -f docker/compose.yml up -d --wait --build postgres-native
+docker compose -f docker/compose.yml exec postgres-native psql -U pgtamil
+```
+
+```sql
+CREATE EXTENSION pg_tamil;
+SELECT tamil_explain_match('முத்தைத்தரு பத்தித் திருநகை', 'muthai tharu pathi', 'literature', 1);
+```
+
+See the [function reference](docs/en/sql-functions.md), [operations](docs/operations.md) and the
+[G6 evidence](docs/gates/G6.md) for parity with the WASM build.
+
 ## Licence
 
-Code is licensed under [Apache-2.0](LICENSE). Lyric text in fixtures is limited and marked; see
-`specs/phases.md` (Global constraints).
+Code is licensed under [Apache-2.0](LICENSE), with a [notice](NOTICE) for code ported from
+PostgreSQL. Lyric text in fixtures is limited and marked. See the [rights matrix](docs/licences.md).

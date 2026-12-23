@@ -26,6 +26,7 @@
     "labels:kappa": "node benchmarks/thiruppugazh/labels/tools/src/kappa.ts",
     "labels:split": "node benchmarks/thiruppugazh/labels/tools/src/split.ts",
     "labels:validate": "node benchmarks/thiruppugazh/labels/tools/src/validate.ts",
+    "prealiases:freeze": "pnpm --filter @pg-tamil/wasm build",
     "aliases:freeze": "node benchmarks/thiruppugazh/baselines/src/aliases.ts",
     "bench:baselines": "node benchmarks/thiruppugazh/baselines/src/cli.ts",
     "prebench:compare": "pnpm --filter @pg-tamil/lib build",

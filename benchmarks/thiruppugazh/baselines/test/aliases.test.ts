@@ -7,6 +7,7 @@ import type pg from 'pg';
 import { expect, test } from 'vitest';
 import type { SearchSystem } from '@pg-tamil/harness/src/run.ts';
 import { proposeAlias, setAliasState } from '@pg-tamil/lib/db/aliases';
+import { searchEdition } from '@pg-tamil/lib/search/search';
 import { parseManifest } from '@pg-tamil/importer/source';
 import { exportAliases, loadAliases, readAliases, writeAliases, type FrozenAlias } from '../src/aliases.ts';
 import { withEdition } from '../src/edition.ts';
@@ -27,9 +28,9 @@ async function lineId(pool: pg.Pool, song: string, lineNo: number) {
     'SELECT l.id FROM song_lines l JOIN songs s ON s.id=l.song_id WHERE s.song_number=$1 AND l.line_no=$2', [song, lineNo]);
   return Number(rows[0].id);
 }
-async function propose(pool: pg.Pool, song: string, aliasText: string, state?: 'approved' | 'disabled') {
+async function propose(pool: pg.Pool, song: string, aliasText: string, state?: 'approved' | 'disabled', spanEndByte = 3) {
   const id = await proposeAlias(pool, {
-    lineId: await lineId(pool, song, 1), spanStartByte: 0, spanEndByte: 3, aliasText, provenance: 'private reviewer note',
+    lineId: await lineId(pool, song, 1), spanStartByte: 0, spanEndByte, aliasText, provenance: 'private reviewer note',
   });
   if (state) await setAliasState(pool, id, state);
   return id;
@@ -58,6 +59,44 @@ test('approved aliases survive export, file and import into another database', a
     await loadAliases(pool, id, frozen.aliases);
     expect(await d.search('zzkqx vvbnm')).toMatchObject({ status: 'ok', lines: [{ song_number: 'S3', line_no: 1 }] });
     expect(await d.search('qqjxw vvbnm')).toMatchObject({ status: 'ok', lines: [{ song_number: 'S2', line_no: 1 }] });
+  });
+});
+
+test('two aliases with one text on one line keep the order that production breaks the tie by', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pg-tamil-alias-'));
+  const spans = async (pool: pg.Pool, id: number) => {
+    const { response } = await searchEdition('zzkqx vvbnm', { pool, id, edition: manifest.code });
+    return response.results.map(({ song_number, spans }) => [song_number, spans]);
+  };
+  let production: unknown;
+  await inSample(async ({ pool, id }) => {
+    // One Tamil code point is 3 bytes, so the first alias marks one unit and the second marks two.
+    await propose(pool, 'S2', 'zzkqx vvbnm', 'approved', 3);
+    await propose(pool, 'S2', 'zzkqx vvbnm', 'approved', 6);
+    production = await spans(pool, id);
+    expect(production).toEqual([['S2', [{ start: 0, end: 1, unit: 'utf16' }]]]);
+    await writeAliases(join(dir, 'aliases.jsonl'), await exportAliases(pool, manifest, new Set(['S2'])));
+  });
+  const { aliases } = await readAliases(join(dir, 'aliases.jsonl'));
+  await inSample(async ({ pool, id }) => {
+    await loadAliases(pool, id, aliases);
+    expect(await spans(pool, id)).toEqual(production);
+  });
+});
+
+test('export refuses an approved alias that production cannot find', async () => {
+  await inSample(async ({ pool, d }) => {
+    const id = await propose(pool, 'S2', 'zzkqx vvbnm', 'approved');
+    const refused = () => expect(exportAliases(pool, manifest, new Set(['S2']))).rejects.toThrow(`alias ${id}: production does not serve it`);
+    await pool.query('UPDATE songs SET revision=revision+1');
+    await refused();
+    await pool.query('UPDATE songs SET revision=revision-1');
+    await expect(exportAliases(pool, manifest, new Set(['S2']))).resolves.toHaveLength(1);
+    await pool.query('DELETE FROM alias_search');
+    expect((await d.search('zzkqx vvbnm')).status).toBe('no_confident_match');
+    await refused();
+    await pool.query("UPDATE rules_versions SET bundle_sha256='other'");
+    await expect(exportAliases(pool, manifest, new Set(['S2']))).rejects.toThrow('other search rules');
   });
 });
 

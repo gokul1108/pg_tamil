@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
-import { appendFile, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import type { Label } from '@pg-tamil/harness/src/labels.ts';
+import { parseManifest } from '@pg-tamil/importer/source';
+import { scoreOnce } from '../src/final.ts';
 import { benchReport } from '../src/fullReport.ts';
 
 const edition = fileURLToPath(new URL('../../../../fixtures/editions/sample', import.meta.url));
@@ -49,9 +51,12 @@ async function ready(over: { test?: Label[]; dev?: Label[]; aliases?: string; ch
   return { dir, changesPath, reportsDir: join(dir, 'reports'), env: { PG_TAMIL_FINAL_AUTH: 'ok-1' }, git: clean };
 }
 
+const recordOf = (labels: Label[]) => `final-run-${sha(jsonl(labels)).slice(0, 12)}.json`;
+const at = (time: string) => new Date(`2027-01-10T${time}:00Z`);
+
 test('a final run scores the held-out labels with the frozen aliases and records every hash', async () => {
   const opts = await ready();
-  const path = await benchReport(args, { ...opts, now: new Date('2027-01-10T10:00:00Z') });
+  const path = await benchReport(args, { ...opts, now: at('10:00') });
   expect(path).toBe(join(opts.reportsDir, 'full-test-20270110T100000Z.md'));
   const md = await readFile(path, 'utf8');
   const data = JSON.parse(await readFile(path.replace(/md$/, 'json'), 'utf8'));
@@ -63,56 +68,107 @@ test('a final run scores the held-out labels with the frozen aliases and records
   expect(md).toContain('## G8 criteria');
   expect(md).toContain('### Research targets');
   expect(md).not.toContain('## G4 criteria');
-  expect(md).toContain('No earlier final run is on record.');
 
-  const hash = expect.stringMatching(/^[0-9a-f]{64}$/);
+  const manifest = await parseManifest(edition);
+  const fileSha = async (path: string) =>
+    createHash('sha256').update(await readFile(new URL(`../../../../${path}`, import.meta.url))).digest('hex');
+  const final = { authorization: 'ok-1', labels_file_sha256: sha(jsonl(heldOut)), aliases_file_sha256: sha(aliases) };
   expect(data.environment).toMatchObject({
-    corpus: { manifest_sha256: hash, songs_sha256: hash }, aliases: { approved: 1, sha256: hash },
-    bundle_sha256: hash, core_wasm_sha256: hash, git: clean,
-    final: {
-      authorization: 'ok-1', earlier_runs: 0, aliases_file_sha256: sha(aliases), labels_file_sha256: sha(jsonl(heldOut)),
-    },
+    corpus: { manifest_sha256: await fileSha('fixtures/editions/sample/manifest.json'), songs_sha256: sha(JSON.stringify(manifest.songs)) },
+    labels_sha256: sha(JSON.stringify(heldOut)), aliases: { approved: 1 },
+    bundle_sha256: await fileSha('resources/rules/v1/bundle.toml'),
+    core_wasm_sha256: await fileSha('bindings/wasm/pkg/pg_tamil_wasm_bg.wasm'), git: clean, final,
   });
+  expect(JSON.parse(await readFile(join(opts.reportsDir, recordOf(heldOut)), 'utf8'))).toMatchObject({ ...final, git_sha: clean.sha });
   for (const { query } of heldOut) expect(md + JSON.stringify(data)).not.toContain(query);
 });
 
-test('one authorization allows one final run, and a second one is counted', async () => {
+test('the held-out split is scored once, whatever the authorization', async () => {
   const opts = await ready();
-  await benchReport(args, { ...opts, now: new Date('2027-01-10T10:00:00Z') });
-  await expect(benchReport(args, opts)).rejects.toThrow('authorization ok-1 was already used');
+  await benchReport(args, { ...opts, now: at('10:00') });
   await appendFile(opts.changesPath, 'final-run authorization: ok-2\n');
-  const again = await benchReport(args, { ...opts, env: { PG_TAMIL_FINAL_AUTH: ' ok-2 ' }, now: new Date('2027-01-11T10:00:00Z') });
-  expect(await readFile(again, 'utf8')).toContain('Earlier final runs on record: 1.');
+  for (const id of ['ok-1', 'ok-2']) {
+    // The new reports are untracked at first, which must not hide the reason.
+    await expect(benchReport(args, { ...opts, env: { PG_TAMIL_FINAL_AUTH: id }, git: { ...clean, dirty: true } })).rejects.toThrow('already scored');
+  }
+});
+
+test('of two runs at the same time only one scores', async () => {
+  const opts = await ready();
+  const runs = await Promise.allSettled(['10:00', '11:00'].map(time => benchReport(args, { ...opts, now: at(time) })));
+  expect(runs.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+  expect(String((runs.find(r => r.status === 'rejected') as PromiseRejectedResult).reason)).toContain('already scored');
+  expect((await readdir(opts.reportsDir)).filter(name => name.endsWith('.md'))).toHaveLength(1);
+});
+
+test('a run whose results could have been seen cannot be repeated, and one that scored nothing can', async () => {
+  const opts = await ready();
+  // Every query is scored, and then the report cannot be written.
+  await mkdir(opts.reportsDir);
+  await writeFile(join(opts.reportsDir, 'full-test-20270110T100000Z.md'), 'taken');
+  await expect(benchReport(args, { ...opts, now: at('10:00') })).rejects.toThrow('EEXIST');
+  await expect(benchReport(args, opts)).rejects.toThrow('already scored');
+
+  const record = { authorization: 'ok-1', labels_file_sha256: sha('x'), aliases_file_sha256: sha('y'), git_sha: 'z', started_at: 'now' };
+  const { reportsDir } = await ready();
+  await expect(scoreOnce(reportsDir, record, () => Promise.reject(new Error('database lost')))).rejects.toThrow('database lost');
+  await expect(scoreOnce(reportsDir, record, async () => 'scored')).resolves.toBe('scored');
+  await expect(scoreOnce(reportsDir, record, async () => 'again')).rejects.toThrow('already scored');
 });
 
 test('a final run needs the flag, the variable and the recorded authorization', async () => {
   const opts = await ready();
   await expect(benchReport(['--split', 'test', '--edition', edition], opts)).rejects.toThrow('--final');
+  await expect(benchReport(['--split', 'dev', '--final', '--edition', edition], opts)).rejects.toThrow('--final');
   await expect(benchReport(args, { ...opts, env: {} })).rejects.toThrow('PG_TAMIL_FINAL_AUTH');
-  await expect(benchReport(args, { ...opts, env: { PG_TAMIL_FINAL_AUTH: 'other' } })).rejects.toThrow('final-run authorization');
+  await expect(benchReport(args, { ...opts, env: { PG_TAMIL_FINAL_AUTH: 'other' } })).rejects.toThrow('authorization other');
 });
 
-test('a final run is refused until its inputs are frozen and the code is committed', async () => {
-  const refused = async (over: Parameters<typeof ready>[0], why: string | RegExp, git = clean) => {
+test('a final run is refused before it opens the held-out labels', async () => {
+  const refused = async (over: Parameters<typeof ready>[0], why: string, git = clean) => {
     const opts = await ready(over);
+    // Without the file, every check below must still give its own reason.
+    await rm(join(opts.dir, 'test.jsonl'));
     await expect(benchReport(args, { ...opts, git })).rejects.toThrow(why);
   };
   const auth = 'final-run authorization: ok-1\n';
-  await refused({}, 'uncommitted changes', { ...clean, dirty: true });
+  await refused({}, 'uncommitted or untracked files', { ...clean, dirty: true });
   await refused({ changes: auth }, 'no "alias freeze: <sha256>" line');
   await refused({ changes: `alias freeze: ${sha('other')}\n${auth}` }, 'differs from the recorded alias freeze');
   // An authorization covers the aliases frozen before it, not a later set.
-  await refused({ changes: `${auth}alias freeze: ${sha(aliases)}\n` }, 'after the alias freeze');
+  await refused({ changes: `${auth}alias freeze: ${sha(aliases)}\n` }, 'below the last alias freeze');
   await refused({ changes: `alias freeze: ${sha(aliases)}\n${auth}alias freeze: ${sha('newer')}\n` }, 'differs from the recorded alias freeze');
-  // Curating on a held-out song would tune for the test.
-  await refused({ test: [label('exact-1', 'S2')] }, 'alias 3: song S2 is in the held-out split');
   await refused({ dev: [label('dev-1', 'S4', { split: 'dev' })] }, 'alias 3: song S2 is not in a dev song family');
 });
 
-test('a final run is refused when the held-out labels differ from the frozen split', async () => {
-  const opts = await ready();
-  await appendFile(join(opts.dir, 'test.jsonl'), '\n');
-  await expect(benchReport(args, opts)).rejects.toThrow('differs from the frozen hash');
+test('a final run is refused when the splits are not the frozen, separate ones', async () => {
+  const changed = await ready();
+  await appendFile(join(changed.dir, 'test.jsonl'), 'secret words\n');
+  await expect(benchReport(args, changed)).rejects.toThrow('differs from the frozen hash');
+  // Also without any alias.
+  const shared = await ready({ aliases: '', dev: [...dev, label('dev-2', 'S3', { split: 'dev' })] });
+  await expect(benchReport(args, shared)).rejects.toThrow('song family S3 is in both splits');
+  const other = await ready({ dev: [label('dev-1', 'S2', { split: 'dev', edition_revision: 'other' })] });
+  await expect(benchReport(args, other)).rejects.toThrow('edition_revision');
+});
+
+test('a label counts as unseen only if no frozen alias is on a song it accepts', async () => {
+  const both = label('exact-2', 'S3', {
+    query: 'பல்லி சுவரில்', accept: [{ song_number: 'S3', line_no: 1, spans: [] }, { song_number: 'S2', line_no: 1, spans: [] }],
+  });
+  const crossing = label('cross-1', 'S5', {
+    category: 'cross_line', query: 'பெருமாளே பெருமாளே', accept: [], accept_song: { song_number: 'S2', supporting_lines: [1, 2] },
+  });
+  // A negative label has no right answer that an alias could serve, so its wrong answer always counts.
+  const negative = { ...heldOut[1]!, alias_served: true };
+  const md = await readFile(await benchReport(args, await ready({ test: [heldOut[0]!, both, crossing, negative] })), 'utf8');
+  const [unseen, served] = md.slice(md.indexOf('## Unseen queries')).split('## Alias-served queries') as [string, string];
+  expect(unseen).toMatch(/### exact[^#]*\| D \| 1 \|/);
+  expect(served).toMatch(/### exact[^#]*\| D \| 1 \|/);
+  expect(served).toContain('### cross_line');
+  expect(unseen).toMatch(/### negative[^#]*\| D \| 1 \| 100\.0%/);
+  expect(served).not.toContain('### negative');
+  expect(md).toContain('moved 2 labels out of the unseen ones');
 });
 
 test('an empty alias freeze is allowed', async () => {

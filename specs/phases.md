@@ -1296,7 +1296,7 @@ Process:
 
 **Interfaces:**
 - **`pnpm bench:report --split dev|test [--final]`.** With `--split test --final` it is the G8 run (CR-16): it loads the frozen aliases and adds the G8 criteria and the research targets. The report contains:
-  - all runs (A–D, and E once it exists), per category;
+  - runs A–D, per category. Run E needs a server with the extension, so `pnpm bench:native` compares it with D (T6.3);
   - confidence intervals clustered by song family, and paired tests against the strongest baseline;
   - candidate recall, the negative false-confident rate and ambiguous recall;
   - alias-served and unseen results, reported separately;
@@ -1391,11 +1391,13 @@ Tooling tasks (Q.2–Q.4) are code. Data tasks (Q.1, Q.5 and Q.6) are human or o
 - **Step 1** (split and test freeze) is what "Q.6 done" means in the task index. It completes before T4.5 starts, so no T4.5 tuning ever sees `test.jsonl`.
 - **Steps 2 and 3** (dev-only alias curation with T5.2, then the alias freeze in `changes.md`) run after T5.2 in W14 or later. They complete before any `--final` test run. G4 is measured on dev without curated aliases, and G8 measures non-alias test queries.
 
-After the alias freeze, only the project owner may authorize a `--final` run. The authorization is a line `final-run authorization: <id>` in `changes.md`, below the alias freeze it applies to. Each one allows one run.
+After the alias freeze, only the project owner may authorize a `--final` run. The authorization is a line `final-run authorization: <id>` in `changes.md`, below the alias freeze it applies to. One frozen split is scored once.
 
 ---
 
-## Phase 6 · Native extension (only after G4 = GO)
+## Phase 6 · Native extension
+
+Planned for after G4 = GO. The owner had it built and merged before that decision ([changes.md](changes.md), 23 December 2026).
 
 ### Task T6.1: pgrx extension functions
 

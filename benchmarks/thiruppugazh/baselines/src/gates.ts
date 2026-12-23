@@ -5,7 +5,7 @@
  */
 import type { Category, Split } from '@pg-tamil/harness/src/labels.ts';
 import {
-  candidateRecall, firstAcceptedRank, hitAtSamples, negativeFalseConfidentRate, negativeFalseConfidentSamples, splitByCategory,
+  candidateRecall, hitAtSamples, negativeFalseConfidentRate, negativeFalseConfidentSamples, splitByCategory,
 } from '@pg-tamil/harness/src/metrics.ts';
 import { compareRuns } from '@pg-tamil/harness/src/compare.ts';
 import { DASH, pct, table } from '@pg-tamil/harness/src/report.ts';
@@ -69,8 +69,9 @@ function sharedCriteria(runs: readonly RunResult[], { split, recall, falseConfid
       return [value <= falseConfident, `${pct(value)}%, Wilson upper bound ${pct(upper)}%`];
     }),
     criterion('exact', 'Exact Tamil Hit@1 is 100%', 'exact', (run) => {
-      const first = run.outcomes.filter((o) => firstAcceptedRank(o) === 1).length;
-      return [first === run.outcomes.length, `${first} of ${run.outcomes.length} at rank 1`];
+      const samples = hitAtSamples(run, 1);
+      const first = samples.filter((s) => s.value === 1).length;
+      return [first === samples.length, `${first} of ${samples.length} at rank 1`];
     }),
   ];
 }

@@ -117,7 +117,7 @@ The full dependency graph is in `phases.md`.
 | W13 | T4.4b HTTP route | — | Q.5 and Q.6 step 1 (split and test freeze) done |
 | W14 | T4.5 Run D · T5.1 UI · T5.2 alias admin | — | **G4** decision (advisor `xhigh` and owner). Q.6 steps 2–3 (alias curation and freeze) start after T5.2 |
 | W15 | T5.3 Neon (needs H1) · T5.4 report | — | **G5** reference app |
-| W16–W21 | Only after G4 = GO: T6.1, then T6.2, then T6.3 (**G6**), then T8.1 and T8.3, then T8.2, then T8.4 | — | **G8** release |
+| W16–W21 | Planned for after G4 = GO, built and merged before it at the owner's request: T6.1, then T6.2, then T6.3 (**G6**), then T8.1 and T8.3, then T8.2, then T8.4 | — | **G8** release |
 
 Every wave has been checked against `phases.md`: no task shares a wave with a task it depends on. Two tasks of the same lane share a wave only when their files are disjoint. Every such case is listed here:
 

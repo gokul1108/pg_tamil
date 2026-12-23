@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { freezeCheck, frozenSplit } from '../src/freezeCheck.ts';
+import { freezeCheck, recordedHash } from '../src/freezeCheck.ts';
 import { splitFile } from '../src/split.ts';
 import { ample, jsonl, songNumbers, writeEdition } from './splitFixtures.ts';
 
@@ -121,15 +121,14 @@ test('freeze check ignores test code that names test.jsonl', async () => {
   ]);
 });
 
-test('frozenSplit returns the hash of a matching split and refuses anything else', async () => {
+test('recordedHash reads test.sha256 without opening the held-out file', async () => {
   const dir = join(root, LABELS);
-  await expect(frozenSplit(dir)).resolves.toBeNull();
+  await expect(recordedHash(dir)).resolves.toBeNull();
   const edition = await writeEdition(join(root, 'edition'), songNumbers(60));
   await put('working.jsonl', jsonl(ample()));
   const { test_sha256 } = await splitFile(join(root, 'working.jsonl'), { edition, outDir: dir });
-  await expect(frozenSplit(dir)).resolves.toBe(test_sha256);
-  await appendFile(join(dir, HELD_OUT), '\n');
-  await expect(frozenSplit(dir)).rejects.toThrow(/differs from the frozen hash/);
-  await rm(join(dir, 'test.sha256'));
-  await expect(frozenSplit(dir)).rejects.toThrow(/test\.sha256 is missing/);
+  await rm(join(dir, HELD_OUT));
+  await expect(recordedHash(dir)).resolves.toBe(test_sha256);
+  await writeFile(join(dir, 'test.sha256'), 'not a hash\n');
+  await expect(recordedHash(dir)).rejects.toThrow(/malformed/);
 });

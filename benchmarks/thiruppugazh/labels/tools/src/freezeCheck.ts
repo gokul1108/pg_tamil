@@ -55,37 +55,39 @@ async function readOptional(path: string): Promise<Buffer | null> {
   }
 }
 
-/**
- * The hash of the held-out file in `dir` when it matches test.sha256, or null
- * when neither file exists yet. Throws when one is missing or they differ.
- */
-export async function frozenSplit(dir: string): Promise<string | null> {
-  const heldOut = await readOptional(labelsPath('test', dir));
+/** The hash in test.sha256, or null before Q.6 has frozen the split. Never opens the held-out file. */
+export async function recordedHash(dir: string): Promise<string | null> {
   const recorded = await readOptional(join(dir, HASH_FILE));
-  if (heldOut === null && recorded === null) return null;
-  if (heldOut === null) throw new Error(`${LABELS_DIR}/${HASH_FILE} exists but ${LABELS_DIR}/${HELD_OUT} is missing`);
-  if (recorded === null) throw new Error(`${LABELS_DIR}/${HELD_OUT} exists but ${LABELS_DIR}/${HASH_FILE} is missing`);
-
+  if (recorded === null) return null;
   const lines = recorded.toString('utf8').split('\n').filter(line => line.trim() !== '');
   const match = lines.length === 1 ? /^([0-9a-f]{64}) [ *](\S+)\s*$/.exec(lines[0]!) : null;
   if (!match || match[2] !== HELD_OUT) {
     throw new Error(`${LABELS_DIR}/${HASH_FILE} is malformed; expected one line "<sha256>  ${HELD_OUT}"`);
   }
-  const actual = createHash('sha256').update(heldOut).digest('hex');
-  if (actual !== match[1]) {
-    throw new Error(`${LABELS_DIR}/${HELD_OUT} hash ${actual} differs from the frozen hash ${match[1]} in ${HASH_FILE}`);
-  }
-  return actual;
+  return match[1]!;
 }
 
 async function checkHash(root: string, problems: string[], notes: string[]): Promise<void> {
+  const dir = join(root, LABELS_DIR);
+  const heldOut = await readOptional(labelsPath('test', dir));
+  let recorded: string | null;
   try {
-    const hash = await frozenSplit(join(root, LABELS_DIR));
-    notes.push(hash === null
-      ? `test split not frozen yet: neither ${LABELS_DIR}/${HELD_OUT} nor ${LABELS_DIR}/${HASH_FILE} exists; hash check skipped`
-      : `${LABELS_DIR}/${HELD_OUT} matches ${HASH_FILE} (${hash})`);
+    recorded = await recordedHash(dir);
   } catch (error) {
-    problems.push((error as Error).message);
+    return void problems.push((error as Error).message);
+  }
+  if (heldOut === null && recorded === null) {
+    notes.push(`test split not frozen yet: neither ${LABELS_DIR}/${HELD_OUT} nor ${LABELS_DIR}/${HASH_FILE} exists; hash check skipped`);
+    return;
+  }
+  if (heldOut === null) return void problems.push(`${LABELS_DIR}/${HASH_FILE} exists but ${LABELS_DIR}/${HELD_OUT} is missing`);
+  if (recorded === null) return void problems.push(`${LABELS_DIR}/${HELD_OUT} exists but ${LABELS_DIR}/${HASH_FILE} is missing`);
+
+  const actual = createHash('sha256').update(heldOut).digest('hex');
+  if (actual !== recorded) {
+    problems.push(`${LABELS_DIR}/${HELD_OUT} hash ${actual} differs from the frozen hash ${recorded} in ${HASH_FILE}`);
+  } else {
+    notes.push(`${LABELS_DIR}/${HELD_OUT} matches ${HASH_FILE} (${actual})`);
   }
 }
 

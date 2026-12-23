@@ -1,10 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseManifest } from '@pg-tamil/importer/source';
 import { withClient } from '@pg-tamil/sql/db';
-import { loadLabels, type Label } from '@pg-tamil/harness/src/labels.ts';
+import { DEFAULT_LABELS_DIR, loadLabels, loadSplit, songFamilies, type Label } from '@pg-tamil/harness/src/labels.ts';
+import { recordedHash } from '@pg-tamil/label-tools/freeze-check';
 import { validateLabels } from '@pg-tamil/label-tools/validate';
 import { firstAcceptedRank, songHitAt } from '@pg-tamil/harness/src/metrics.ts';
 import { renderReport } from '@pg-tamil/harness/src/report.ts';
@@ -54,15 +54,30 @@ export async function baselineReport(dir: string, labels: Label[]) {
   });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: {
+/**
+ * The working file that `labels:split` reads still marks every label as dev, held-out
+ * ones included. Once the split is frozen, only labels of its dev families may be scored.
+ */
+async function refuseHeldOut(labels: Label[], dir: string) {
+  if (await recordedHash(dir) === null) return;
+  const dev = songFamilies(await loadSplit('dev', { dir }));
+  const stray = labels.find(label => !dev.has(label.song_family));
+  if (stray) throw new Error(`${stray.id}: song family ${stray.song_family} is not in the frozen dev split`);
+}
+
+/** pnpm bench:baselines. `dir` holds the frozen split, if there is one. */
+export async function baselines(args: string[], dir = DEFAULT_LABELS_DIR) {
+  const { values } = parseArgs({ args, options: {
     edition: { type: 'string' }, labels: { type: 'string' }, out: { type: 'string' },
   }});
   if (!values.edition || !values.labels || !values.out) {
     throw new Error('Usage: pnpm bench:baselines --edition <dir> --labels <file> --out <new.md>');
   }
   const labels = await loadLabels(values.labels, { env: {} });
+  await refuseHeldOut(labels, dir);
   const report = await baselineReport(values.edition, labels);
   await mkdir(dirname(values.out), { recursive: true });
   await writeFile(values.out, report, { flag: 'wx' });
 }
+
+if (import.meta.main) await baselines(process.argv.slice(2));

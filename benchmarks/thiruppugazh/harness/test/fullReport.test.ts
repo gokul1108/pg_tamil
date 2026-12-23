@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import type { SystemResult } from '../src/run.ts';
-import { fullReport, latestReport, readReports, writeFullReport, type Environment } from '../src/fullReport.ts';
+import { fullReport, latestReport, writeFullReport, type Environment } from '../src/fullReport.ts';
 import { abstain, acceptOf, mkLabel, mkRun, okLines } from './helpers.ts';
 
 const environment: Environment = {
@@ -107,14 +107,16 @@ test('a failed write leaves nothing behind and stray files are not taken for rep
   await expect(latestReport(clean, 'dev')).rejects.toThrow('split');
 });
 
-test('a final run is recorded in the data, and extra sections come before the environment', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pg-tamil-full-'));
-  const final = { authorization: 'ok-1', labels_file_sha256: 'a', aliases_file_sha256: 'b', earlier_runs: 0 };
+test('sections of the caller come before the environment, which records a final run', () => {
+  const final = { authorization: 'ok-1', labels_file_sha256: 'a', aliases_file_sha256: 'b' };
   const report = fullReport({ runs, split: 'test', environment: { ...environment, final }, sections: ['## Gate table'] });
   expect(report.markdown.indexOf('## Gate table')).toBeLessThan(report.markdown.indexOf('## Environment'));
-  await writeFullReport(report, join(dir, 'full-test-20261221T000000Z.md'));
-  await writeFullReport(report, join(dir, 'full-test-20261222T000000Z.md'));
-  const found = await readReports(dir, 'test');
-  expect(found.map(r => r.environment.final)).toEqual([final, final]);
-  expect(await readReports(dir, 'dev')).toEqual([]);
+  expect(report.data.environment.final).toEqual(final);
+});
+
+test('reads a report written before the core hash was recorded', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pg-tamil-full-'));
+  const { core_wasm_sha256: _, ...old } = environment;
+  await writeFullReport(fullReport({ runs, split: 'dev', environment: old }), join(dir, 'full-dev-20261221T000000Z.md'));
+  expect((await latestReport(dir, 'dev'))?.environment).toEqual(old);
 });

@@ -14,7 +14,8 @@ import { z } from 'zod';
 import { parseManifest, type EditionManifest } from '@pg-tamil/importer/source';
 import { InvalidAlias, proposeAlias, setAliasState } from '@pg-tamil/lib/db/aliases';
 import { getPool, safeId, type Pool } from '@pg-tamil/lib/db/client';
-import { DEFAULT_LABELS_DIR, loadSplit, type Label } from '@pg-tamil/harness/src/labels.ts';
+import { BUNDLE_SHA256, RULES_VERSION } from '@pg-tamil/lib/core';
+import { DEFAULT_LABELS_DIR, loadSplit, songFamilies } from '@pg-tamil/harness/src/labels.ts';
 
 const FrozenAliasSchema = z.strictObject({
   /** The ID in the application database. Ranking breaks ties by it, so records keep this order. */
@@ -32,27 +33,30 @@ const sha256 = (data: string | Buffer) => createHash('sha256').update(data).dige
 
 export const aliasesPath = (dir: string = DEFAULT_LABELS_DIR) => join(dir, 'aliases.jsonl');
 
-/** The dev song families, the only ones whose lines may have aliases. */
-export const songFamilies = (labels: readonly Label[]) => new Set(labels.map((l) => l.song_family));
-
 /**
  * The approved aliases of `manifest`'s edition, in ID order. Refuses one that
- * production does not serve because its line changed, one whose line is not the
- * edition's, and one outside `devFamilies`.
+ * Branch E (e_alias.sql) would not return, one whose line is not the edition's,
+ * and one outside `devFamilies`.
  */
 export async function exportAliases(pool: Pool, manifest: EditionManifest, devFamilies: ReadonlySet<string>): Promise<FrozenAlias[]> {
   const edition = await pool.query('SELECT 1 FROM editions WHERE code=$1 AND revision=$2', [manifest.code, manifest.revision]);
   if (!edition.rowCount) throw new Error(`edition ${manifest.code}, revision ${manifest.revision} is not in this database`);
-  const { rows } = await pool.query<Omit<FrozenAlias, 'id'> & { id: string; current: boolean }>(`
+  const rules = await pool.query<{ bundle_sha256: string }>('SELECT bundle_sha256 FROM rules_versions WHERE version=$1', [RULES_VERSION]);
+  if (rules.rows[0]?.bundle_sha256 !== BUNDLE_SHA256) throw new Error('this database was built with other search rules');
+  const { rows } = await pool.query<Omit<FrozenAlias, 'id'> & { id: string; current: boolean; served: boolean }>(`
     SELECT a.id, s.song_number, l.line_no, a.line_sha256, a.span_start_byte, a.span_end_byte, a.alias_text,
-           a.line_sha256 = encode(sha256(convert_to(l.original_text, 'UTF8')), 'hex') AS current
+           a.line_sha256 = encode(sha256(convert_to(l.original_text, 'UTF8')), 'hex') AS current,
+           l.line_kind = 'lyric'
+             AND EXISTS (SELECT FROM alias_search x WHERE x.alias_id=a.id AND x.rules_version=$3)
+             AND EXISTS (SELECT FROM line_search k WHERE k.line_id=l.id AND k.rules_version=$3 AND k.source_revision=s.revision) AS served
     FROM line_aliases a JOIN song_lines l ON l.id=a.line_id JOIN songs s ON s.id=l.song_id JOIN editions e ON e.id=s.edition_id
-    WHERE a.review_state='approved' AND e.code=$1 AND e.revision=$2 ORDER BY a.id`, [manifest.code, manifest.revision]);
+    WHERE a.review_state='approved' AND e.code=$1 AND e.revision=$2 ORDER BY a.id`, [manifest.code, manifest.revision, RULES_VERSION]);
   const lines = new Map(manifest.songs.map((song) => [song.song_number, song.lines]));
-  return rows.map(({ id, current, ...alias }) => {
+  return rows.map(({ id, current, served, ...alias }) => {
     const fail = (why: string): never => { throw new Error(`alias ${id}: ${why}`); };
     if (!devFamilies.has(alias.song_number)) fail(`song ${alias.song_number} is not in a dev song family`);
     if (!current) fail('its line changed after approval, so disable it first');
+    if (!served) fail('production does not serve it, so rebuild the search keys first');
     const text = lines.get(alias.song_number)?.find((line) => line.line_no === alias.line_no)?.text;
     if (text === undefined || sha256(text) !== alias.line_sha256) fail('its line differs from the edition');
     return { id: safeId(id), ...alias };

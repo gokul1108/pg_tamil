@@ -400,15 +400,23 @@ The owner merged `phase6/native-extension` into `main` ([PR #1](https://github.c
 ## CR-16 · The final run on the held-out split
 
 - **Requested by the owner** on 23 December 2026. Until now every final run was refused, because reports ran without the approved aliases (notes on T4.5 and T5.4). [G8](../docs/gates/G8.md) describes the procedure.
-- **One command.** Only `bench:report --split test --final` scores the held-out split. `bench:compare` and `bench:native` never open it. T4.5 had given `bench:compare` the same right, which would have allowed two runs with two reports.
-- **Contract diff.** C17 adds `aliases.jsonl`. No change to the schema, the API, stored keys, ranking or label format.
-- **Alias freeze.** Q.6 asked for the `line_aliases` IDs and hashes in this file. A disposable database gives new IDs, so the aliases are now a committed file that names lines by song and line number, and this file records only its SHA-256. The file keeps the original IDs and their order. It leaves out `provenance`, which is free text about people and stays in the application database.
-- **Checked before the first query is scored:**
-  - the authorization, as before, and that no report in `reports/` has used it;
-  - the authorization line stands below the last `alias freeze` line, so it covers exactly that set;
-  - the aliases and the held-out labels match their recorded hashes;
-  - every alias is on a line of a dev song family and none is on a held-out one;
-  - tracked files have no uncommitted changes, so the commit in the report is the code that ran.
-- **Failed runs.** Nothing is printed or written until all queries are scored. A run that stops earlier reveals no result and leaves its authorization unused.
+- **One command.** Only `bench:report --split test --final` scores the held-out split. `bench:compare` and `bench:native` never open it. T4.5 had given `bench:compare` the same right, which would have allowed two runs with two reports. `bench:baselines` takes any label file, and the working file still marks held-out labels as dev after the split. Once the split is frozen, it accepts only labels of dev song families.
+- **Contract diff.** C17 adds `aliases.jsonl`, limits label IDs to codes, and defines `alias_served` for the final run. No change to the schema, the API, stored keys or ranking.
+- **Alias freeze.** Q.6 asked for the `line_aliases` IDs and hashes in this file. A disposable database gives new IDs, so the aliases are now a committed file that names lines by song and line number, and this file records only its SHA-256. The file keeps the original IDs and their order. It leaves out `provenance`, which is free text about people and stays in the application database. An approved alias that production cannot find, for example without search keys, is refused.
+- **Checked before the held-out file is opened:** the authorization stands below the last `alias freeze` line, the aliases match that line and are on dev songs only, the checkout has no uncommitted or untracked files, and these labels have not been scored.
+- **Checked before the first query is scored:** the held-out bytes match `test.sha256` before they are parsed, and no song family is in both splits.
+- **Once.** A record in `reports/` is created before scoring and blocks every later run on the same frozen split, whatever the authorization. It is removed only when scoring itself fails, which shows no result.
+- **Unseen queries.** The split is frozen before aliases are curated, so the labels cannot say which queries an alias serves. The final run decides it from the frozen aliases, not from the answers.
 - **Compiled core.** The WASM file is not in git. `bench:report` now rebuilds it first, and every report records its SHA-256.
-- **Affected tasks.** T4.5, T5.4, Q.4 (the split check is now also a function) and Q.6 step 3.
+- **G4.** An exact label without an accepted line no longer counts as a miss. It already did not count toward the minimum.
+- **Affected tasks.** T0.5, T4.5, T5.4, Q.2, Q.4 and Q.6 step 3.
+
+**Review.** GPT 6.3 Astra (high) reviewed CR-16 once and asked for changes: ten important and six minor. All sixteen are fixed, each with a test where a test can show it. There was no second round.
+
+- One authorization could score twice, in two overlapping runs or after an interrupted one, and a second authorization allowed a second run.
+- `bench:baselines` could score held-out queries and print them.
+- The labels were read once for scoring and once for their hash. A broken line was quoted in the error.
+- Splits that share a song family were accepted.
+- The export took aliases that production cannot find, and the claim that no alias serves the measured queries was not checked.
+- The compiled core was hashed after scoring, and an untracked migration would have run unnoticed.
+- Older reports could not be read, `aliases:freeze` needed a build that the guide did not mention, IDs could contain a query, and two documents still described the old order of phase 6.

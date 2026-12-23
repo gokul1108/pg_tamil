@@ -158,3 +158,11 @@ test('research targets are reported next to the G8 criteria and never gated', ()
   const none = renderRelease(runs(right, undefined, heldOut.filter(l => l.category !== 'literary')));
   expect(none).toMatch(/^\| Literary \| 85\.0% \| — \| 0 \| Not measured \|$/m);
 });
+
+test('the exact criterion and its minimum count the same labels', () => {
+  // An exact label without an accepted line measures nothing: it is no miss, and it does not fill the minimum.
+  const hollow = (n: number) => [...heldOut, ...many(n, 'exact', i => ({ id: `hollow${i}`, accept: [] }))];
+  const exact = (set: Label[]) => releaseCriteria(runs(right, undefined, set)).find(c => c.id === 'exact')!;
+  expect(exact(hollow(1))).toMatchObject({ met: true, evidence: '40 of 40 at rank 1' });
+  expect(exact(hollow(1).filter(l => l.id !== 'exact0'))).toMatchObject({ met: false, evidence: expect.stringContaining('39 of 40') });
+});

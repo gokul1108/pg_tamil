@@ -12,7 +12,7 @@ const environment: Environment = {
   node: 'v24.0.0', postgres: '17.0', locale_gate: { pass: true },
   corpus: { code: 'pilot-edition', revision: '2026-12-01', manifest_sha256: 'corpus-hash', songs_sha256: 'songs-hash' },
   labels_sha256: 'labels-hash', aliases: { approved: 0, sha256: 'alias-hash' },
-  bundle_sha256: 'bundle-hash', git: { sha: 'git-hash', dirty: false },
+  bundle_sha256: 'bundle-hash', core_wasm_sha256: 'wasm-hash', git: { sha: 'git-hash', dirty: false },
 };
 const hit = okLines([{ song_number: '1', line_no: 1 }]);
 const labels = [
@@ -27,7 +27,7 @@ const runs = [run('A', [abstain(), abstain(), abstain(), abstain()]),
 
 test('report contains environment block and alias split sections', () => {
   const { markdown } = fullReport({ runs, split: 'dev', environment });
-  for (const hash of ['corpus-hash', 'bundle-hash', 'git-hash', 'labels-hash', 'alias-hash', '17.0', 'Test CPU']) {
+  for (const hash of ['corpus-hash', 'bundle-hash', 'wasm-hash', 'git-hash', 'labels-hash', 'alias-hash', '17.0', 'Test CPU']) {
     expect(markdown).toContain(hash);
   }
   const unseen = markdown.indexOf('## Unseen queries');
@@ -105,4 +105,18 @@ test('a failed write leaves nothing behind and stray files are not taken for rep
   expect(await latestReport(clean, 'dev')).toEqual(report.data);
   await writeFullReport({ ...report, data: { ...report.data, split: 'test' } }, join(clean, 'full-dev-20261222T000000Z.md'));
   await expect(latestReport(clean, 'dev')).rejects.toThrow('split');
+});
+
+test('sections of the caller come before the environment, which records a final run', () => {
+  const final = { authorization: 'ok-1', labels_file_sha256: 'a', aliases_file_sha256: 'b' };
+  const report = fullReport({ runs, split: 'test', environment: { ...environment, final }, sections: ['## Gate table'] });
+  expect(report.markdown.indexOf('## Gate table')).toBeLessThan(report.markdown.indexOf('## Environment'));
+  expect(report.data.environment.final).toEqual(final);
+});
+
+test('reads a report written before the core hash was recorded', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pg-tamil-full-'));
+  const { core_wasm_sha256: _, ...old } = environment;
+  await writeFullReport(fullReport({ runs, split: 'dev', environment: old }), join(dir, 'full-dev-20261221T000000Z.md'));
+  expect((await latestReport(dir, 'dev'))?.environment).toEqual(old);
 });

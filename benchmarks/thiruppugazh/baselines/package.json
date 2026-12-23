@@ -21,6 +21,7 @@
     "@pg-tamil/lib": "workspace:0.1.0",
     "@pg-tamil/sql": "workspace:0.1.0",
     "@pg-tamil/wasm": "workspace:0.1.0",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "zod": "catalog:"
   }
 }

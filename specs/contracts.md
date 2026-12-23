@@ -977,6 +977,7 @@ All fixture files are UTF-8 JSONL, one case per line. Every case has `id`, `rule
 | `fixtures/ranking/v1.jsonl` | `plan` (complete native `QueryPlan`), `candidates` (native `Candidate[]`), `expect` (native `Ranking`, compared exactly, byte spans) |
 | `fixtures/search/*.jsonl` | `query`, `edition`, and one or more of: `expect_status` (C11); `expect_first: {song_number, line_no}`; `expect_top_k: {k, contains: [{song_number, line_no}]}`; `expect_no_results: true`; `expect_song: {song_number, match_kind, supporting_lines: [line_no]}`; `expected_spans: [{start, end, unit: "utf16"}]` |
 | `benchmarks/thiruppugazh/labels/{dev,test}.jsonl` | See below |
+| `benchmarks/thiruppugazh/labels/aliases.jsonl` | The frozen aliases of the final run (CR-16), without `rule` and `source`: `id`, `song_number`, `line_no`, `line_sha256`, `span_start_byte`, `span_end_byte`, `alias_text`. Ordered by `id`, the ID in the application database, because C10 breaks alias ties by it |
 
 A label line:
 
@@ -995,6 +996,8 @@ A label line:
 - **`review`** is `{state, votes}`. `state` is one of `proposed`, `approved`, `disputed` or `rejected`. Each vote is `{reviewer, verdict}` with `verdict` one of `accept` or `reject`. A reviewer votes at most once per label and is never the label's `annotator`. The rules that move a label between states (double review, adjudication, κ) belong to Q.3. A verdict judges the proposed label as a whole. `votes` holds at most two entries; a completed double review contains exactly two independent verdicts from distinct reviewers. Q.3 computes κ from the original paired verdicts across all reviewed proposals in each category, before adjudication or approval filtering. Adjudication changes `state` only and preserves those verdicts.
 - **Evaluation eligibility.** Working label files may contain any review state. Only labels with `review.state: "approved"` and a completed double review may appear in `dev.jsonl` or `test.jsonl` or count toward split minima. Q.4 enforces this.
 - A `cross_line` label sets `accept_song: {song_number, supporting_lines}`.
+- **`id`** is a code of ASCII letters, digits, `.`, `_` or `-`, and never the query itself, because reports print it (CR-16).
+- **`alias_served`** is false until aliases exist. The final run sets it again from the frozen aliases (CR-16): a label is alias-served when an alias is on a song it accepts, whatever a system answers. A `negative` label never is, so a wrong answer that an alias causes always counts.
 - **Negative labels.** A `negative` label's `song_family` is `neg-<id>`, a cluster of its own.
 - **Gated classes.**
   - G4 (dev split): `tanglish` and `typo` for Hit@5 and candidate recall, `negative` for the false-confident rate, and `exact` for Hit@1.

@@ -36,8 +36,16 @@ const EnvironmentSchema = z.object({
   labels_sha256: z.string(),
   aliases: z.object({ approved: z.number(), sha256: z.string() }),
   bundle_sha256: z.string(),
-  /** `dirty` is true when tracked files differed from `sha`. */
+  /** The compiled core that run D searches with. Reports from before CR-16 do not have it. */
+  core_wasm_sha256: z.string().optional(),
+  /** `dirty` is true when tracked files differed from `sha`. A final run also counts untracked files. */
   git: z.object({ sha: z.string(), dirty: z.boolean() }),
+  /** Only in a report on the held-out split: who allowed it, and the frozen files it used. */
+  final: z.object({
+    authorization: z.string(),
+    labels_file_sha256: z.string(),
+    aliases_file_sha256: z.string(),
+  }).optional(),
 });
 export type Environment = z.infer<typeof EnvironmentSchema>;
 
@@ -142,8 +150,9 @@ function pairedTests(runs: readonly RunResult[]): string {
 
 export type FullReport = { markdown: string; data: ReportData };
 
-export function fullReport({ runs, split, environment, previous }: {
-  runs: readonly RunResult[]; split: Split; environment: Environment; previous?: ReportData;
+/** `sections` are Markdown sections of the caller, such as a gate table. They come first. */
+export function fullReport({ runs, split, environment, previous, sections = [] }: {
+  runs: readonly RunResult[]; split: Split; environment: Environment; previous?: ReportData; sections?: readonly string[];
 }): FullReport {
   const data: ReportData = { schema: 1, split, environment, systems: runs.map(perLabel) };
   const unseen = runs.map((r) => filterRun(r, (o) => !o.label.alias_served));
@@ -153,6 +162,7 @@ export function fullReport({ runs, split, environment, previous }: {
     '# Thiruppugazh full benchmark report',
     `Split: ${split}. Systems: ${runs.map((r) => r.system).join(', ')}.`,
     `Intervals are 95%. They come from a percentile bootstrap that resamples song families (${BOOTSTRAP.iters} iterations, mulberry32 seed ${BOOTSTRAP.seed}). The false-confident rate uses a Wilson interval, because each negative query is its own family. A clustered interval has zero width when every family gives the same result, which does not mean the rate is certain.`,
+    ...sections,
     '## Environment',
     JSON.stringify(environment, null, 2).split('\n').map((line) => '    ' + line).join('\n'),
     '## Unseen queries',

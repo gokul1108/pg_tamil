@@ -156,3 +156,9 @@ test('held-out filenames, aliases and disguised test rows cannot bypass the guar
   await expect(fromCsv(link, edition)).rejects.toThrow(/held-out/);
   await expect(validate([{ ...proposal, split: 'test' }])).rejects.toThrow(/held-out/);
 });
+
+test('a label id is an opaque code, because reports print it', async () => {
+  await expect(csv('பத்தி,6,1,exact,r03,பத்தி', header + ',id')).rejects.toThrow(/label id/);
+  await expect(csv('muruga,6,1,tanglish,r03,muruga', header + ',id')).rejects.toThrow(/label id/);
+  await expect(csv('muruga,6,1,tanglish,r03,tanglish-1', header + ',id')).resolves.toHaveLength(1);
+});

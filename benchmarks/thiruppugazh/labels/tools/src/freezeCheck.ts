@@ -55,10 +55,27 @@ async function readOptional(path: string): Promise<Buffer | null> {
   }
 }
 
+/** The hash in test.sha256, or null before Q.6 has frozen the split. Never opens the held-out file. */
+export async function recordedHash(dir: string): Promise<string | null> {
+  const recorded = await readOptional(join(dir, HASH_FILE));
+  if (recorded === null) return null;
+  const lines = recorded.toString('utf8').split('\n').filter(line => line.trim() !== '');
+  const match = lines.length === 1 ? /^([0-9a-f]{64}) [ *](\S+)\s*$/.exec(lines[0]!) : null;
+  if (!match || match[2] !== HELD_OUT) {
+    throw new Error(`${LABELS_DIR}/${HASH_FILE} is malformed; expected one line "<sha256>  ${HELD_OUT}"`);
+  }
+  return match[1]!;
+}
+
 async function checkHash(root: string, problems: string[], notes: string[]): Promise<void> {
   const dir = join(root, LABELS_DIR);
   const heldOut = await readOptional(labelsPath('test', dir));
-  const recorded = await readOptional(join(dir, HASH_FILE));
+  let recorded: string | null;
+  try {
+    recorded = await recordedHash(dir);
+  } catch (error) {
+    return void problems.push((error as Error).message);
+  }
   if (heldOut === null && recorded === null) {
     notes.push(`test split not frozen yet: neither ${LABELS_DIR}/${HELD_OUT} nor ${LABELS_DIR}/${HASH_FILE} exists; hash check skipped`);
     return;
@@ -66,14 +83,9 @@ async function checkHash(root: string, problems: string[], notes: string[]): Pro
   if (heldOut === null) return void problems.push(`${LABELS_DIR}/${HASH_FILE} exists but ${LABELS_DIR}/${HELD_OUT} is missing`);
   if (recorded === null) return void problems.push(`${LABELS_DIR}/${HELD_OUT} exists but ${LABELS_DIR}/${HASH_FILE} is missing`);
 
-  const lines = recorded.toString('utf8').split('\n').filter(line => line.trim() !== '');
-  const match = lines.length === 1 ? /^([0-9a-f]{64}) [ *](\S+)\s*$/.exec(lines[0]!) : null;
-  if (!match || match[2] !== HELD_OUT) {
-    return void problems.push(`${LABELS_DIR}/${HASH_FILE} is malformed; expected one line "<sha256>  ${HELD_OUT}"`);
-  }
   const actual = createHash('sha256').update(heldOut).digest('hex');
-  if (actual !== match[1]) {
-    problems.push(`${LABELS_DIR}/${HELD_OUT} hash ${actual} differs from the frozen hash ${match[1]} in ${HASH_FILE}`);
+  if (actual !== recorded) {
+    problems.push(`${LABELS_DIR}/${HELD_OUT} hash ${actual} differs from the frozen hash ${recorded} in ${HASH_FILE}`);
   } else {
     notes.push(`${LABELS_DIR}/${HELD_OUT} matches ${HASH_FILE} (${actual})`);
   }

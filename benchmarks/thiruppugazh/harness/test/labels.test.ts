@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
@@ -108,6 +109,20 @@ describe('schema (C17)', () => {
   test('invalid JSON is rejected with its line number', async () => {
     const path = await file('dev.jsonl', [label()], '{not json\n');
     await expect(loadLabels(path, { ...noEnv, changesPath: noAuthChanges })).rejects.toThrow(/line 2/);
+  });
+
+  test('an error never repeats the text of a broken line', async () => {
+    const path = await file('dev.jsonl', [label()], 'secret words\n');
+    await expect(loadLabels(path, { ...noEnv, changesPath: noAuthChanges })).rejects.toThrow(/line 2: invalid JSON$/);
+  });
+
+  test('bytes with another hash are refused before they are parsed', async () => {
+    const opts = { ...noEnv, changesPath: noAuthChanges };
+    const broken = await file('dev.jsonl', [label()], '{not json\n');
+    await expect(loadLabels(broken, { ...opts, sha256: 'f'.repeat(64) })).rejects.toThrow(/differs from the frozen hash/);
+    const good = await file('dev2.jsonl', [label()]);
+    const sha256 = createHash('sha256').update(await readFile(good)).digest('hex');
+    expect(await loadLabels(good, { ...opts, sha256 })).toHaveLength(1);
   });
 
   test('duplicate ids are rejected', async () => {

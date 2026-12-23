@@ -5,6 +5,7 @@
  * test split can only be read once a final run has been authorized in
  * `specs/changes.md`.
  */
+import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -138,7 +139,12 @@ export type LoadLabelsOptions = {
    * to validate working files, which may hold any review state.
    */
   requireEligible?: boolean;
+  /** The SHA-256 the file must have. Checked on the bytes that are then parsed. */
+  sha256?: string;
 };
+
+/** Song families stay in one split, so they tell which split a label belongs to. */
+export const songFamilies = (labels: readonly Label[]) => new Set(labels.map((l) => l.song_family));
 
 /** The path of a split's label file. CLIs build label paths only through this. */
 export function labelsPath(split: Split, dir: string = DEFAULT_LABELS_DIR): string {
@@ -165,7 +171,11 @@ export async function loadLabels(path: string, opts: LoadLabelsOptions = {}): Pr
   const heldOutName = isHeldOut(path) || isHeldOut(resolved);
   if (heldOutName) await assertFinalRunAuthorized(path, env, changesPath);
 
-  const text = await readFile(path, 'utf8');
+  const bytes = await readFile(path);
+  if (opts.sha256 !== undefined && createHash('sha256').update(bytes).digest('hex') !== opts.sha256) {
+    throw new Error(`${path} differs from the frozen hash ${opts.sha256}`);
+  }
+  const text = bytes.toString('utf8');
   const labels: Label[] = [];
   const seen = new Set<string>();
   const rows = text.split('\n');
@@ -176,8 +186,9 @@ export async function loadLabels(path: string, opts: LoadLabelsOptions = {}): Pr
     let json: unknown;
     try {
       json = JSON.parse(row);
-    } catch (e) {
-      throw new Error(`${where}: invalid JSON (${(e as Error).message})`);
+    } catch {
+      // The parser's message quotes the text, which may be held out.
+      throw new Error(`${where}: invalid JSON`);
     }
     const parsed = LabelSchema.safeParse(json);
     if (!parsed.success) {
@@ -204,7 +215,7 @@ export async function loadLabels(path: string, opts: LoadLabelsOptions = {}): Pr
  */
 export async function loadSplit(
   split: Split,
-  { dir, final = false, ...opts }: Pick<LoadLabelsOptions, 'env' | 'changesPath'> & { dir?: string; final?: boolean } = {},
+  { dir, final = false, ...opts }: Pick<LoadLabelsOptions, 'env' | 'changesPath' | 'sha256'> & { dir?: string; final?: boolean } = {},
 ): Promise<Label[]> {
   if (split === 'test' && !final) throw new Error('refusing the held-out split without --final');
   if (split !== 'test' && final) throw new Error('--final applies only to the held-out split');
@@ -226,7 +237,7 @@ async function assertFinalRunAuthorized(
   const refuse = (why: string): never => {
     throw new Error(`refusing to read held-out labels in ${path}: ${why}`);
   };
-  const id = env.PG_TAMIL_FINAL_AUTH?.trim();
+  const id = finalAuthorization(env);
   if (!id) refuse('PG_TAMIL_FINAL_AUTH is not set');
 
   let changes: string;
@@ -239,6 +250,10 @@ async function assertFinalRunAuthorized(
     refuse(`no "final-run authorization: ${id}" line in ${changesPath}`);
   }
 }
+
+/** The authorization id that a final run is started with. */
+export const finalAuthorization = (env: Record<string, string | undefined> = process.env): string | undefined =>
+  env.PG_TAMIL_FINAL_AUTH?.trim() || undefined;
 
 /** Ids of every `final-run authorization: <id>` line (list markers allowed). */
 export function recordedAuthorizations(changes: string): Set<string> {

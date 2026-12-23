@@ -17,7 +17,8 @@ and natural keys against the manifest without connecting to PostgreSQL.
 ## Reader CSV
 
 Use UTF-8 with the Q.1 header in this order. An optional sixth column named
-`id` can supply stable label IDs. Quote fields containing commas, quotes or
+`id` can supply stable label IDs of ASCII letters, digits, `.`, `_` or `-`. Reports print
+the ID, so it must not be the query. Quote fields containing commas, quotes or
 newlines and double any quote inside a quoted field.
 
 ```csv

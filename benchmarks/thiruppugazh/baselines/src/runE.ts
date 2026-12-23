@@ -10,7 +10,7 @@ import { RULES_VERSION, type ByteSpan, type Ranking } from '@pg-tamil/lib/core';
 import type { Pool } from '@pg-tamil/lib/db/client';
 import { analysisValue } from '@pg-tamil/lib/db/write';
 import { searchEdition, type SearchEngine } from '@pg-tamil/lib/search/search';
-import { scoredLabels } from './compare.ts';
+import { devLabels } from './compare.ts';
 import { sha256, withEdition } from './edition.ts';
 
 type NativeLine = Omit<Ranking['results'][number], 'spans'> & { spans: ByteSpan[] };
@@ -206,7 +206,7 @@ if (import.meta.main) {
       throw new Error('Usage: pnpm bench:native --edition <dir> [--split dev] [--rounds 5] --out <new.md>');
     }
     const queries = values.split
-      ? (await scoredLabels({ split: values.split }, {})).labels.map(label => label.query)
+      ? (await devLabels(values, {})).map(label => label.query)
       : await fixtureQueries();
     const manifest = await parseManifest(values.edition);
     const result = await compareNative(manifest, queries, { server, rounds });

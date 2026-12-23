@@ -116,11 +116,11 @@ Status values are ⬜ todo, 🟦 dispatched, 🟨 in review, ✅ merged and ⛔ 
 | Q.4 | Label tooling: song-family split and freeze check | C | Opus 5.5 | Q.3 | ✅ | W7; Gemini APPROVE, Astra CHANGES (fixed seed 42 by orchestrator); labels-frozen CI |
 | Q.5 | Label data: import and double review | — | Project owner + orchestrator | Q.1, Q.3, T0.3 | ⬜ | |
 | Q.6 | Label data: split and test freeze (step 1, before T4.5); alias freeze (steps 2–3, after T5.2, before any `--final` run) | — | Orchestrator, with owner approval | Q.5, Q.4 | ⬜ | |
-| T6.1 | pgrx extension functions | E | Main session | G4 = GO | 🟨 | On `phase6/native-extension`, ahead of G4 at the owner's request ([notes](changes.md)). Not merged. |
-| T6.2 | PostgreSQL 16/17/18 matrix | E | Main session | T6.1 | 🟨 | Green locally on all three. The CI job has not run yet. |
-| T6.3 | pgrx/WASM parity and Run E | E | Main session | T6.2 | 🟨 | Parity and Run E are identical ([G6](../docs/gates/G6.md)). Not merged. |
-| T8.1 | Upgrade and rollback scripts | E | Main session | T6.3 | 🟨 | Green on all three majors ([operations](../docs/operations.md)). Not merged. |
-| T8.2 | Packaging and Docker example | O | Main session | T8.1, T5.1 | 🟨 | `docker/example`. Not merged. |
+| T6.1 | pgrx extension functions | E | Main session | G4 = GO | ✅ | Built ahead of G4 at the owner's request and merged by the owner in PR #1, 2352d62 ([notes](changes.md)). G4 is still open. |
+| T6.2 | PostgreSQL 16/17/18 matrix | E | Main session | T6.1 | ✅ | PR #1. Green on all three locally and in CI ([run](https://github.com/gokul1108/pg_tamil/actions/runs/51258207687)). |
+| T6.3 | pgrx/WASM parity and Run E | E | Main session | T6.2 | ✅ | PR #1. Parity and Run E are identical. G6 is not signed yet ([G6](../docs/gates/G6.md)). |
+| T8.1 | Upgrade and rollback scripts | E | Main session | T6.3 | ✅ | PR #1. Green on all three majors ([operations](../docs/operations.md)). |
+| T8.2 | Packaging and Docker example | O | Main session | T8.1, T5.1 | ✅ | PR #1. `docker/example`. |
 | T8.3 | Guides in English and Tamil | O | Main session | T5.3, T6.1 | 🟨 | Written. A Tamil reader from Q.1 still has to review the Tamil guide. |
 | T8.4 | Security and licence audit | O | Main session + advisor | T8.2, T8.3 | 🟨 | [Audit](../docs/licences.md) done for code. Text rights wait for H0. |
 
@@ -1180,11 +1180,11 @@ Hit@1 for these spellings is a G4 criterion.
   - McNemar p-values;
   - candidate recall;
   - the negative false-confident rate.
-- **The test split.** `--split test` is refused unless `--final` is given. The T0.4 `loadLabels` guard also applies. CLI code builds the label path as `${split}.jsonl` through `labels.ts` and never contains the literal `test.jsonl`, so the Q.4 freeze check passes.
+- **The test split.** `bench:compare` never opens it. Only `bench:report --split test --final` does (CR-16). The T0.4 `loadLabels` guard also applies. CLI code builds the label path as `${split}.jsonl` through `labels.ts` and never contains the literal `test.jsonl`, so the Q.4 freeze check passes.
 
 - [ ] **Step 1: Write the failing tests:**
   - `runD answers plan-table queries at rank 1 where expected`;
-  - `bench:compare refuses test split without --final and authorization`.
+  - `bench:compare never opens the held-out split, even with an authorization`.
 - [ ] **Step 2: Run** `pnpm --filter @pg-tamil/baselines test runD`. Expected: FAIL.
 - [ ] **Step 3: Implement**, then run the comparison on the dev split.
 - [ ] **Step 4: Verify** that the report exists and states each G4 criterion as met or not met.
@@ -1202,8 +1202,8 @@ Process:
 
 - The orchestrator writes `docs/gates/G4.md`.
 - The advisor gives GO or NO-GO at `xhigh`, and the project owner signs off.
-- NO-GO pauses phase 6 and opens a re-plan.
-- Before release (G8), the comparison runs once on the held-out test split, with `--final`. The G8 criteria apply to that run.
+- NO-GO opens a re-plan. Phase 6 is already on `main`, so the owner then also decides whether to revert it.
+- Before release (G8), `bench:report --split test --final` compares the runs once on the held-out test split. The G8 criteria apply to that run.
 
 ---
 
@@ -1295,8 +1295,8 @@ Process:
 **Files:** Create `benchmarks/thiruppugazh/harness/src/fullReport.ts`.
 
 **Interfaces:**
-- **`pnpm bench:report --split dev|test [--final]`.** It uses the same authorization rule as T4.5. The report contains:
-  - all runs (A–D, and E once it exists), per category;
+- **`pnpm bench:report --split dev|test [--final]`.** With `--split test --final` it is the G8 run (CR-16): it loads the frozen aliases and adds the G8 criteria and the research targets. The report contains:
+  - runs A–D, per category. Run E needs a server with the extension, so `pnpm bench:native` compares it with D (T6.3);
   - confidence intervals clustered by song family, and paired tests against the strongest baseline;
   - candidate recall, the negative false-confident rate and ambiguous recall;
   - alias-served and unseen results, reported separately;
@@ -1384,18 +1384,20 @@ Tooling tasks (Q.2–Q.4) are code. Data tasks (Q.1, Q.5 and Q.6) are human or o
 
 1. Run `labels:split`. Commit `dev.jsonl`, `test.jsonl`, the chosen seed and `test.sha256`. CI `labels-frozen` then guards them.
 2. Curate aliases only on lines of **dev** song families, using T5.2 once it exists.
-3. Before any test run, freeze the approved aliases by recording the `line_aliases` IDs and hashes in `changes.md`.
+3. Before any test run, freeze the approved aliases with `pnpm aliases:freeze --edition <dir>`. It writes `aliases.jsonl` beside the labels and prints the line `alias freeze: <sha256>`. Commit the file and record the line in `changes.md`.
 
 **Sequencing.**
 
 - **Step 1** (split and test freeze) is what "Q.6 done" means in the task index. It completes before T4.5 starts, so no T4.5 tuning ever sees `test.jsonl`.
 - **Steps 2 and 3** (dev-only alias curation with T5.2, then the alias freeze in `changes.md`) run after T5.2 in W14 or later. They complete before any `--final` test run. G4 is measured on dev without curated aliases, and G8 measures non-alias test queries.
 
-After the alias freeze, only the project owner may authorize a `--final` run, and that authorization is recorded in `changes.md`.
+After the alias freeze, only the project owner may authorize a `--final` run. The authorization is a line `final-run authorization: <id>` in `changes.md`, below the alias freeze it applies to. One frozen split is scored once.
 
 ---
 
-## Phase 6 · Native extension (only after G4 = GO)
+## Phase 6 · Native extension
+
+Planned for after G4 = GO. The owner had it built and merged before that decision ([changes.md](changes.md), 23 December 2026).
 
 ### Task T6.1: pgrx extension functions
 
@@ -1491,7 +1493,7 @@ An unknown version raises `ERROR` with SQLSTATE `22023`. So does every other C12
 **Gate G8:**
 
 - install, upgrade, rollback and parity are green on PostgreSQL 16, 17 and 18;
-- the held-out test comparison is done once, with the authorization recorded, and meets the plan §6 release thresholds on unseen, non-alias test queries:
+- the held-out test comparison is done once ([how](../docs/gates/G8.md)), with the authorization recorded, and meets the plan §6 release thresholds on unseen, non-alias test queries:
   - exact Hit@1 is 100%;
   - candidate recall is at least 98% for tanglish and for typo;
   - the negative false-confident rate is at most 5%;

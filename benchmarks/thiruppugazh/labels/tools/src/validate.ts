@@ -18,6 +18,8 @@ export function validateLabels(labels: readonly Label[], edition: EditionManifes
   for (const label of labels) {
     const { id, song_family, query } = label;
     const fail = (message: string): never => { throw new Error(`${id}: ${message}`); };
+    // Reports print ids and never queries, so an id must not be one.
+    if (!/^[\w.-]+$/.test(id) || id === query) throw new Error('a label id is a code of ASCII letters, digits, ".", "_" or "-", and never the query');
     if (ids.has(id)) fail('duplicate label id');
     ids.add(id);
     const key = JSON.stringify([song_family, query]);

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Label } from '@pg-tamil/harness/src/labels.ts';
 import type { RunResult, SystemResult } from '@pg-tamil/harness/src/run.ts';
-import { gateCriteria, renderGate } from '../src/gates.ts';
+import { gateCriteria, releaseCriteria, renderGate, renderRelease } from '../src/gates.ts';
 
 const line = { song_number: '6', line_no: 1 };
 const hit: SystemResult = { status: 'ok', candidates: [line], lines: [{ ...line, score: 9000 }], songs: [] };
@@ -112,4 +112,57 @@ test('renders met and not met without claiming a gate decision', () => {
   expect(md).toMatch(/^\| .*Tanglish.* \| Not met \|/m);
   expect(md).toMatch(/^\| .*[Ee]xact.* \| Met \|/m);
   expect(md).toContain('does not decide the gate');
+});
+
+/** Exactly the C17 test minima, plus one literary label. */
+const heldOut = [
+  ...many(100, 'tanglish'), ...many(100, 'typo'), ...many(80, 'negative'), ...many(40, 'exact'), ...many(1, 'literary'),
+].map((l): Label => ({ ...l, split: 'test' }));
+const released = (d: Pick, c?: Pick, set = heldOut) =>
+  Object.fromEntries(releaseCriteria(runs(d, c, set)).map(c => [c.id, c.met]));
+const index = (l: Label) => Number(/\d+$/.exec(l.id)![0]);
+
+test('every G8 criterion is met at the held-out minima, without an opening-line criterion', () => {
+  expect(released(right)).toEqual({
+    'tanglish-gain': true, 'typo-gain': true, 'tanglish-recall': true, 'typo-recall': true, 'negative-rate': true, exact: true,
+  });
+});
+
+test('G8 thresholds are stricter than G4 and inclusive', () => {
+  // 2 of 100 typo targets lost and 4 of 80 negatives answered: exactly 98% and 5%.
+  const edge: Pick = l => {
+    if (l.category === 'typo' && index(l) < 2) return miss;
+    return l.category === 'negative' && index(l) < 4 ? hit : right(l);
+  };
+  expect(released(edge)).toMatchObject({ 'typo-recall': true, 'negative-rate': true });
+  expect(released((l, i) => l.id === 'typo2' ? miss : edge(l, i))).toMatchObject({ 'typo-recall': false, 'tanglish-recall': true });
+  expect(released((l, i) => l.id === 'negative4' ? hit : edge(l, i))).toMatchObject({ 'negative-rate': false });
+  expect(released(l => l.id === 'exact3' ? miss : right(l))).toMatchObject({ exact: false });
+  expect(released(right, right)).toMatchObject({ 'tanglish-gain': false, 'typo-gain': false });
+});
+
+test('G8 counts unseen labels against the held-out minima', () => {
+  const served = heldOut.map(l => l.id === 'typo0' ? { ...l, alias_served: true } : l);
+  const typo = releaseCriteria(runs(right, undefined, served)).find(c => c.id === 'typo-recall')!;
+  expect(typo).toMatchObject({ met: false, evidence: expect.stringContaining('99 of 100') });
+});
+
+test('research targets are reported next to the G8 criteria and never gated', () => {
+  // 6 of 100 Tanglish targets are candidates but not answered, so recall is met and the target is not.
+  const md = renderRelease(runs(l => l.category === 'tanglish' && index(l) < 6 ? { ...miss, candidates: [target] } : right(l), undefined, heldOut));
+  expect(md).toMatch(/^\| Tanglish: candidate recall is at least 98\.0% \| Met \|/m);
+  expect(md).toMatch(/^\| Tanglish \| 95\.0% \| 94\.0% \| 100 \| Not reached \|$/m);
+  expect(md).toMatch(/^\| Typo \| 90\.0% \| 100\.0% \| 100 \| Reached \|$/m);
+  expect(md).toMatch(/^\| Literary \| 85\.0% \| 100\.0% \| 1 \| Reached \|$/m);
+  expect(md).toContain('does not sign off the release');
+  const none = renderRelease(runs(right, undefined, heldOut.filter(l => l.category !== 'literary')));
+  expect(none).toMatch(/^\| Literary \| 85\.0% \| — \| 0 \| Not measured \|$/m);
+});
+
+test('the exact criterion and its minimum count the same labels', () => {
+  // An exact label without an accepted line measures nothing: it is no miss, and it does not fill the minimum.
+  const hollow = (n: number) => [...heldOut, ...many(n, 'exact', i => ({ id: `hollow${i}`, accept: [] }))];
+  const exact = (set: Label[]) => releaseCriteria(runs(right, undefined, set)).find(c => c.id === 'exact')!;
+  expect(exact(hollow(1))).toMatchObject({ met: true, evidence: '40 of 40 at rank 1' });
+  expect(exact(hollow(1).filter(l => l.id !== 'exact0'))).toMatchObject({ met: false, evidence: expect.stringContaining('39 of 40') });
 });

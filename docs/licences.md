@@ -1,6 +1,6 @@
 # Licence and security audit
 
-22 December 2026, for the branch `phase6/native-extension`. This is an engineering check, not legal advice. **It is not complete:** the owner still has to settle the open rows below.
+22 December 2026, for the code merged into `main` with [PR #1](https://github.com/gokul1108/pg_tamil/pull/1). This is an engineering check, not legal advice. **It is not complete:** the owner still has to settle the open rows below.
 
 ## Who may use what
 

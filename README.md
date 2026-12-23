@@ -7,9 +7,7 @@ A deterministic Rust core (`crates/tamil-core`, `crates/tamil-search`) is compil
 runs in a Next.js Node.js server on managed PostgreSQL (Neon). An optional
 PostgreSQL extension (`crates/pg-tamil`) offers the same functions in SQL on servers you run yourself.
 
-> **Status:** early implementation. The design is in
-> [`pg_tamil-architecture-plan.md`](pg_tamil-architecture-plan.md) and the implementation specs are
-> in [`specs/`](specs/README.md).
+
 
 ## Quick start
 

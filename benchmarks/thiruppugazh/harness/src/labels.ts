@@ -226,7 +226,7 @@ async function assertFinalRunAuthorized(
   const refuse = (why: string): never => {
     throw new Error(`refusing to read held-out labels in ${path}: ${why}`);
   };
-  const id = env.PG_TAMIL_FINAL_AUTH?.trim();
+  const id = finalAuthorization(env);
   if (!id) refuse('PG_TAMIL_FINAL_AUTH is not set');
 
   let changes: string;
@@ -239,6 +239,10 @@ async function assertFinalRunAuthorized(
     refuse(`no "final-run authorization: ${id}" line in ${changesPath}`);
   }
 }
+
+/** The authorization id that a final run is started with. */
+export const finalAuthorization = (env: Record<string, string | undefined> = process.env): string | undefined =>
+  env.PG_TAMIL_FINAL_AUTH?.trim() || undefined;
 
 /** Ids of every `final-run authorization: <id>` line (list markers allowed). */
 export function recordedAuthorizations(changes: string): Set<string> {

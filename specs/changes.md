@@ -392,3 +392,23 @@ The owner asked for a benchmark on Project Madurai's Thirukkural. It is an extra
 | The 16,521 cases of the 21 December song benchmark that lost first place | | 0 |
 
 Of the 16,521 song cases 16,516 gave an identical answer, and the other 5 kept their rank.
+
+## Update · Phases 6 and 8 merged (23 December 2026)
+
+The owner merged `phase6/native-extension` into `main` ([PR #1](https://github.com/gokul1108/pg_tamil/pull/1), merge commit `2352d62`). This replaces the statements in the phase 6 and phase 8 notes above that the branch is not merged and that a NO-GO at G4 keeps it out. G4, G6 and G8 are still open. After a NO-GO at G4, the owner also decides whether to revert phase 6.
+
+## CR-16 · The final run on the held-out split
+
+- **Requested by the owner** on 23 December 2026. Until now every final run was refused, because reports ran without the approved aliases (notes on T4.5 and T5.4). [G8](../docs/gates/G8.md) describes the procedure.
+- **One command.** Only `bench:report --split test --final` scores the held-out split. `bench:compare` and `bench:native` never open it. T4.5 had given `bench:compare` the same right, which would have allowed two runs with two reports.
+- **Contract diff.** C17 adds `aliases.jsonl`. No change to the schema, the API, stored keys, ranking or label format.
+- **Alias freeze.** Q.6 asked for the `line_aliases` IDs and hashes in this file. A disposable database gives new IDs, so the aliases are now a committed file that names lines by song and line number, and this file records only its SHA-256. The file keeps the original IDs and their order. It leaves out `provenance`, which is free text about people and stays in the application database.
+- **Checked before the first query is scored:**
+  - the authorization, as before, and that no report in `reports/` has used it;
+  - the authorization line stands below the last `alias freeze` line, so it covers exactly that set;
+  - the aliases and the held-out labels match their recorded hashes;
+  - every alias is on a line of a dev song family and none is on a held-out one;
+  - tracked files have no uncommitted changes, so the commit in the report is the code that ran.
+- **Failed runs.** Nothing is printed or written until all queries are scored. A run that stops earlier reveals no result and leaves its authorization unused.
+- **Compiled core.** The WASM file is not in git. `bench:report` now rebuilds it first, and every report records its SHA-256.
+- **Affected tasks.** T4.5, T5.4, Q.4 (the split check is now also a function) and Q.6 step 3.

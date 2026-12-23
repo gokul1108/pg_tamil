@@ -17,7 +17,7 @@ Run `pnpm --filter @pg-tamil/baselines test` for a disposable fixture check. The
 
 ## Comparison with pg_tamil
 
-Run D is the production search service. Build the WASM first (see the root README). Both commands below read `labels/dev.jsonl`, which `pnpm labels:split` writes from approved labels, and use a disposable database.
+Run D is the production search service. Build the WASM first (see the root README); `bench:report` does this itself. Both commands below read `labels/dev.jsonl`, which `pnpm labels:split` writes from approved labels, and use a disposable database.
 
 ```sh
 env -u DATABASE_URL pnpm bench:compare --runs C,D --split dev \
@@ -29,4 +29,4 @@ env -u DATABASE_URL pnpm bench:report --split dev --edition <edition-directory>
 - `bench:compare` reports metrics per category, the paired D − C difference with McNemar p-values, and whether each G4 criterion is met. A class below its label minimum never meets a criterion. `--g3` takes the CSV that `pnpm gate:g3` measured. Without it the opening-line criterion is not met.
 - `bench:report` runs A–D and writes `reports/full-<split>-<time>.md` with a `.json` beside it. It reports unseen and alias-served queries separately, tests D against the strongest baseline, and lists labels that got worse since the previous report. The JSON holds label IDs and numbers, without query or lyric text.
 
-Both commands refuse the held-out split, even with a recorded authorization. Final runs need the frozen aliases, which G8 work will add.
+The held-out split is scored once, by `bench:report --split test --final`, with the aliases that `pnpm aliases:freeze` wrote. [G8](../../../docs/gates/G8.md) has the steps. `bench:compare` never opens that split.

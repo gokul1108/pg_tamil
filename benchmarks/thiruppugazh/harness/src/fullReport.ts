@@ -36,8 +36,17 @@ const EnvironmentSchema = z.object({
   labels_sha256: z.string(),
   aliases: z.object({ approved: z.number(), sha256: z.string() }),
   bundle_sha256: z.string(),
+  /** The compiled core that runs D and E search with. */
+  core_wasm_sha256: z.string(),
   /** `dirty` is true when tracked files differed from `sha`. */
   git: z.object({ sha: z.string(), dirty: z.boolean() }),
+  /** Only in a report on the held-out split: who allowed it, and the frozen files it used. */
+  final: z.object({
+    authorization: z.string(),
+    labels_file_sha256: z.string(),
+    aliases_file_sha256: z.string(),
+    earlier_runs: z.number(),
+  }).optional(),
 });
 export type Environment = z.infer<typeof EnvironmentSchema>;
 
@@ -142,8 +151,9 @@ function pairedTests(runs: readonly RunResult[]): string {
 
 export type FullReport = { markdown: string; data: ReportData };
 
-export function fullReport({ runs, split, environment, previous }: {
-  runs: readonly RunResult[]; split: Split; environment: Environment; previous?: ReportData;
+/** `sections` are Markdown sections of the caller, such as a gate table. They come first. */
+export function fullReport({ runs, split, environment, previous, sections = [] }: {
+  runs: readonly RunResult[]; split: Split; environment: Environment; previous?: ReportData; sections?: readonly string[];
 }): FullReport {
   const data: ReportData = { schema: 1, split, environment, systems: runs.map(perLabel) };
   const unseen = runs.map((r) => filterRun(r, (o) => !o.label.alias_served));
@@ -153,6 +163,7 @@ export function fullReport({ runs, split, environment, previous }: {
     '# Thiruppugazh full benchmark report',
     `Split: ${split}. Systems: ${runs.map((r) => r.system).join(', ')}.`,
     `Intervals are 95%. They come from a percentile bootstrap that resamples song families (${BOOTSTRAP.iters} iterations, mulberry32 seed ${BOOTSTRAP.seed}). The false-confident rate uses a Wilson interval, because each negative query is its own family. A clustered interval has zero width when every family gives the same result, which does not mean the rate is certain.`,
+    ...sections,
     '## Environment',
     JSON.stringify(environment, null, 2).split('\n').map((line) => '    ' + line).join('\n'),
     '## Unseen queries',
@@ -196,16 +207,29 @@ export async function writeFullReport({ markdown, data }: FullReport, path: stri
   }
 }
 
-/** The newest `full-<split>-<UTC time>.json` in `dir`. */
-export async function latestReport(dir: string, split: Split): Promise<ReportData | undefined> {
+/** The names of every `full-<split>-<UTC time>.json` in `dir`, oldest first. */
+async function reportNames(dir: string, split: Split): Promise<string[]> {
   const names = await readdir(dir).catch((e: NodeJS.ErrnoException) => {
     if (e.code === 'ENOENT') return [];
     throw e;
   });
   const pattern = new RegExp(`^full-${split}-\\d{8}T\\d{6}Z\\.json$`);
-  const name = names.filter((n) => pattern.test(n)).sort().at(-1);
-  if (name === undefined) return undefined;
+  return names.filter((n) => pattern.test(n)).sort();
+}
+
+async function readReport(dir: string, name: string, split: Split): Promise<ReportData> {
   const data = ReportDataSchema.parse(JSON.parse(await readFile(join(dir, name), 'utf8')));
   if (data.split !== split) throw new Error(`${name} holds data of split ${data.split}`);
   return data;
+}
+
+/** Every report on `split` in `dir`, oldest first. */
+export async function readReports(dir: string, split: Split): Promise<ReportData[]> {
+  return Promise.all((await reportNames(dir, split)).map((name) => readReport(dir, name, split)));
+}
+
+/** The newest report on `split` in `dir`. */
+export async function latestReport(dir: string, split: Split): Promise<ReportData | undefined> {
+  const name = (await reportNames(dir, split)).at(-1);
+  return name === undefined ? undefined : readReport(dir, name, split);
 }

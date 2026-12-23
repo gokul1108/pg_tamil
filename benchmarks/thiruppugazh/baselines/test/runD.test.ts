@@ -60,27 +60,14 @@ test('runD keeps candidates when it abstains', async () => {
   });
 });
 
-test('bench:compare refuses test split without --final and authorization', async () => {
-  const dir = await workspace('test', [{ ...labels[0]!, split: 'test', song_family: '7' }]);
-  const out = join(dir, 'out.md');
-  const args = ['--runs', 'C,D', '--split', 'test', '--edition', edition, '--out', out];
-  const changesPath = join(dir, 'changes.md');
-  await writeFile(changesPath, 'no authorization here\n');
-  const opts = { dir, changesPath, env: { PG_TAMIL_FINAL_AUTH: 'made-up' } };
-  await expect(compare(args, opts)).rejects.toThrow('--final');
-  await expect(compare([...args, '--final'], { ...opts, env: {} })).rejects.toThrow('PG_TAMIL_FINAL_AUTH');
-  await expect(compare([...args, '--final'], opts)).rejects.toThrow('final-run authorization');
-  expect(await readdir(dir)).not.toContain('out.md');
-});
-
-test('an authorized final run is refused until the frozen aliases can be loaded', async () => {
+test('bench:compare never opens the held-out split, even with an authorization', async () => {
   const dir = await workspace('test', [{ ...labels[0]!, split: 'test', song_family: '7' }]);
   const changesPath = join(dir, 'changes.md');
   await writeFile(changesPath, 'final-run authorization: ok-1\n');
+  const args = ['--runs', 'C,D', '--split', 'test', '--edition', edition, '--out', join(dir, 'out.md')];
   const opts = { dir, changesPath, env: { PG_TAMIL_FINAL_AUTH: 'ok-1' } };
-  const args = ['--split', 'test', '--final', '--edition', edition];
-  await expect(compare(['--runs', 'C,D', ...args, '--out', join(dir, 'x.md')], opts)).rejects.toThrow('frozen aliases');
-  await expect(benchReport(args, { ...opts, reportsDir: join(dir, 'reports') })).rejects.toThrow('frozen aliases');
+  await expect(compare(args, opts)).rejects.toThrow('bench:report --split test --final');
+  await expect(compare([...args, '--final'], opts)).rejects.toThrow('bench:report --split test --final');
   expect((await readdir(dir)).sort()).toEqual(['changes.md', 'test.jsonl']);
 });
 

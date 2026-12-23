@@ -16,18 +16,15 @@ import { renderGate, type Spelling } from './gates.ts';
 export type LabelSource = Pick<LoadLabelsOptions, 'env' | 'changesPath'> & { dir?: string };
 
 /**
- * Loads the labels both report commands score. An authorized final run is still
- * refused: G8 has to run with the frozen aliases (Q.6 step 3), and a report without
- * them would spend the held-out split on results that production does not give.
+ * The dev labels, for every command except the final run. Those commands never
+ * open the held-out split, so it cannot be spent on a report without the G8 checks.
  */
-export async function scoredLabels(
-  { split: name, final }: { split?: string; final?: boolean }, source: LabelSource,
-): Promise<{ split: 'dev'; labels: Label[] }> {
-  const split = SPLITS.find(s => s === name);
-  if (!split) throw new Error(`--split must be one of ${SPLITS.join(', ')}`);
-  const labels = await loadSplit(split, { ...source, final });
-  if (split === 'test') throw new Error('final runs are not available yet: loading the frozen aliases is part of G8');
-  return { split, labels };
+export async function devLabels(
+  { split, final = false }: { split?: string; final?: boolean }, source: LabelSource,
+): Promise<Label[]> {
+  if (split === 'test' || final) throw new Error('the held-out split is scored only by pnpm bench:report --split test --final');
+  if (split !== 'dev') throw new Error(`--split must be one of ${SPLITS.join(', ')}`);
+  return loadSplit(split, source);
 }
 
 /** The reader CSV that `pnpm gate:g3` measured. */
@@ -59,7 +56,7 @@ export async function compare(args: string[], source: LabelSource = {}): Promise
     throw new Error('Usage: pnpm bench:compare --runs C,D --split dev --edition <dir> [--g3 <reader.csv>] --out <new.md>');
   }
   const names = runNames(values.runs);
-  const { split, labels } = await scoredLabels(values, source);
+  const labels = await devLabels(values, source);
   const manifest = await parseManifest(values.edition);
   validateLabels(labels, manifest);
   const spellings = values.g3 ? await g3Spellings(values.g3, manifest) : undefined;
@@ -78,7 +75,7 @@ export async function compare(args: string[], source: LabelSource = {}): Promise
     ] : []),
     '## Inputs',
     JSON.stringify({
-      split, manifest_sha256: manifest.manifest_sha256, songs_sha256: sha256(manifest.songs),
+      split: 'dev', manifest_sha256: manifest.manifest_sha256, songs_sha256: sha256(manifest.songs),
       labels_sha256: sha256(labels), bundle_sha256: BUNDLE_SHA256, locale,
     }, null, 2).split('\n').map(line => '    ' + line).join('\n'),
   ].join('\n\n') + '\n';

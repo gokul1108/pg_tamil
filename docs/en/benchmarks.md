@@ -40,7 +40,7 @@ pnpm bench:compare --runs C,D --split dev --edition <edition> --out <compare.md>
 
 `--split dev` always reads `benchmarks/thiruppugazh/labels/dev.jsonl`. Each command refuses to overwrite a report.
 
-The labelled queries come in two parts. `dev` is for improving the search. `test` stays closed until one final run that the project owner approves, because a test that has been looked at no longer tests anything. The commands refuse to open it.
+The labelled queries come in two parts. `dev` is for improving the search. `test` stays closed until one final run that the project owner approves, because a test that has been looked at no longer tests anything. Until then the commands refuse to open it ([the final run](../gates/G8.md)).
 
 ## Reading a report
 

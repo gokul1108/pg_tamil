@@ -977,6 +977,7 @@ All fixture files are UTF-8 JSONL, one case per line. Every case has `id`, `rule
 | `fixtures/ranking/v1.jsonl` | `plan` (complete native `QueryPlan`), `candidates` (native `Candidate[]`), `expect` (native `Ranking`, compared exactly, byte spans) |
 | `fixtures/search/*.jsonl` | `query`, `edition`, and one or more of: `expect_status` (C11); `expect_first: {song_number, line_no}`; `expect_top_k: {k, contains: [{song_number, line_no}]}`; `expect_no_results: true`; `expect_song: {song_number, match_kind, supporting_lines: [line_no]}`; `expected_spans: [{start, end, unit: "utf16"}]` |
 | `benchmarks/thiruppugazh/labels/{dev,test}.jsonl` | See below |
+| `benchmarks/thiruppugazh/labels/aliases.jsonl` | The frozen aliases of the final run (CR-16), without `rule` and `source`: `id`, `song_number`, `line_no`, `line_sha256`, `span_start_byte`, `span_end_byte`, `alias_text`. Ordered by `id`, the ID in the application database, because C10 breaks alias ties by it |
 
 A label line:
 

@@ -5,6 +5,7 @@
   "type": "module",
   "license": "Apache-2.0",
   "exports": {
+    "./freeze-check": "./src/freezeCheck.ts",
     "./from-csv": "./src/fromCsv.ts",
     "./split": "./src/split.ts",
     "./validate": "./src/validate.ts"

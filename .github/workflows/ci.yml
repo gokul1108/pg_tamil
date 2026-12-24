@@ -1,9 +1,22 @@
 name: CI
 
+# Markdown-only changes do not run CI. The two documents listed after the
+# exclusion do: sql/tests/schema.test.ts compares their SQL with the migrations.
+# Add any other Markdown file that a test reads, in both lists.
 on:
   push:
     branches: [main, "phase6/**"]
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "specs/contracts.md"
+      - "pg_tamil-architecture-plan.md"
   pull_request:
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "specs/contracts.md"
+      - "pg_tamil-architecture-plan.md"
 
 permissions:
   contents: read

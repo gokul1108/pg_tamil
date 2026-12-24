@@ -24,7 +24,7 @@ Every edition has a `licence_terms` field, and the importer stores it with the s
 
 ## Dependencies
 
-`cargo deny check` passes for both Rust lockfiles: no known advisory, no unknown source, and only permissive licences ([deny.toml](../deny.toml)). CI repeats it on pull requests and on pushes to `main`. `r-efi` also offers the LGPL, and we use it under MIT.
+`cargo deny check` passes for both Rust lockfiles: no known advisory, no unknown source, and only permissive licences ([deny.toml](../deny.toml)). CI repeats it on pull requests and on pushes to `main`, except for changes that touch only Markdown. `r-efi` also offers the LGPL, and we use it under MIT.
 
 For npm, production packages are MIT, ISC, BSD-3-Clause or Apache-2.0, with these exceptions:
 

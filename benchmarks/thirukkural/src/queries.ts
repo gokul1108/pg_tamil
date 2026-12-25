@@ -26,6 +26,8 @@ export type SetName = (typeof SETS)[number]['name'];
 export type QuerySet = { name: string; category: Label['category']; title: string; labels: Label[] };
 
 export interface Sources {
+  /** The two lines of each kural in Tamil, from the same project as `romanised`. Only the reader form shows them. */
+  tamil: [string, string][];
   /** The two lines of each kural, as another project romanised them. */
   romanised: [string, string][];
   /** Lines of the Nālaṭiyār with at least three words, in order. Damaged lines between them are left out. */
@@ -33,7 +35,7 @@ export interface Sources {
 }
 
 /** A file of `source/`. */
-export const source = (name: string) => readFile(new URL(`../source/${name}`, import.meta.url), 'utf8');
+const source = (name: string) => readFile(new URL(`../source/${name}`, import.meta.url), 'utf8');
 
 /** The verse lines of the Nālaṭiyār page. Lines with a character outside Tamil and simple punctuation are damaged or headings. */
 export function parseVerse(html: string): string[] {
@@ -43,13 +45,18 @@ export function parseVerse(html: string): string[] {
   return [...new Set(lines)].filter(line => line.split(' ').length >= 3);
 }
 
+/** A table with the number and the two lines of each kural. */
+const loadLines = async (name: string) =>
+  (await source(name)).trimEnd().split('\n').map((row, i): [string, string] => {
+    const [number, first, second] = row.split('\t');
+    if (number !== String(i + 1) || !first || !second) throw new Error(`${name}: bad row ${i + 1}`);
+    return [first, second];
+  });
+
 export async function loadSources(): Promise<Sources> {
-  const rows = (await source('romanised.tsv')).trimEnd().split('\n').map(row => row.split('\t'));
   return {
-    romanised: rows.map(([number, first, second], i) => {
-      if (number !== String(i + 1) || !first || !second) throw new Error(`romanised.tsv: bad row ${i + 1}`);
-      return [first, second];
-    }),
+    tamil: await loadLines('tamil.tsv'),
+    romanised: await loadLines('romanised.tsv'),
     otherVerse: parseVerse(await source('pmuni0016.html')),
   };
 }

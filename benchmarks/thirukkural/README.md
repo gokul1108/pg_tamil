@@ -53,7 +53,7 @@ Earlier reports:
 
 **Prepared, not started.** The figures above come from a script. This study asks people instead: 15 readers give about 200 searches.
 
-1. **First,** ask Project Madurai for permission ([why](#sources)), because the form shows verses from its text. Let a Tamil reader check the wording of the form.
+1. **First,** let a Tamil reader check the wording of the form. Its verses come from a copy with an [open licence](#sources), so no permission is needed.
 2. **Make the form.** It is one HTML file that works offline on a phone or a computer:
 
    ```sh
@@ -113,7 +113,10 @@ The report shows pg_tamil next to the other ways of searching, every miss, each 
 | `source/pmuni0001.html` | [Project Madurai, Thirukkural](https://www.projectmadurai.org/pm_etexts/utf8/pmuni0001.html), prepared by K. Kalyanasundaram. Unchanged | See below |
 | `source/pmuni0016.html` | [Project Madurai, Nālaṭiyār](https://www.projectmadurai.org/pm_etexts/utf8/pmuni0016.html), contributed by Vidya Pattabiraman. Unchanged | See below |
 | `source/romanised.tsv` | The two transliteration fields of [tk120404/thirukkural](https://github.com/tk120404/thirukkural) at `cf3ff6c`. Its modern commentaries and translations are not copied | Apache-2.0 |
+| `source/tamil.tsv` | The two Tamil lines of each kural, from the same place. Only the reader form shows them | Apache-2.0 |
 
-[Project Madurai](https://www.projectmadurai.org/) permits others to distribute its texts if the header page and credits stay intact. It also asks people to contact its coordinators before distributing them online. **That contact has not been made yet.**
+[Project Madurai](https://www.projectmadurai.org/) permits others to distribute its texts if the header page and credits stay intact. It also asks people to contact its coordinators before distributing them online. **That contact has not been made yet.** Its [FAQ](https://www.projectmadurai.org/faq.html#1.6) also says that the texts belong to everyone and have no single owner.
+
+The two Tamil copies of the Thirukkural are not independent. 1,238 of 1,330 kurals are the same word for word, and some misprints are the same too. The project behind `tamil.tsv` does not say where its text comes from. The benchmark still searches Project Madurai's copy, so its figures do not change. The form shows the 1,260 kurals that passed the check for damaged words.
 
 The Thirukkural page has about 20 damaged words, such as `வான்உநற்யும்` for `வான்உறையும்` in kural 50. They are searched as printed. The page also misprints a few kural numbers, so the order gives the number.

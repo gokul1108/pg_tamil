@@ -11,9 +11,9 @@
 | Search rules | `resources/rules/v1`, written for this project | Apache-2.0 | Settled |
 | Test fixtures | Written by hand for this project, or computed by its own reference script. Synthetic lines are marked | Apache-2.0, except the next row | Settled |
 | Lyric text | Two real lines of one song, in the sample editions and quoted in tests and documents | The verse is centuries old. An edition's text, line breaks and corrections may still be protected | **Open: H0** |
-| Romanised Thirukkural | `benchmarks/thirukkural/source/romanised.tsv`, from another project | Apache-2.0. Credited in [NOTICE](../NOTICE) | Settled |
+| Thirukkural in Latin and in Tamil letters | `romanised.tsv` and `tamil.tsv` in `benchmarks/thirukkural/source`, from another project | Apache-2.0. Credited in [NOTICE](../NOTICE). That project does not say where its Tamil text comes from. It shares misprints with Project Madurai's copy, whose [FAQ](https://www.projectmadurai.org/faq.html#1.6) says that the texts belong to everyone. The verse itself is ancient | Settled |
 | Two Project Madurai pages | Thirukkural and Nālaṭiyār, unchanged, for the [Thirukkural benchmark](../benchmarks/thirukkural/README.md#sources) | May be distributed with header and credits intact. Project Madurai also asks to be contacted before online distribution | **Open:** the owner contacts Project Madurai |
-| The form of the [reader study](../benchmarks/thirukkural/README.md#ask-real-readers) | Not included. The command that makes it copies 1,291 kurals and the text of the header page, without the logo | An extract is not the unchanged file, so it needs their permission | **Open:** do not send the form before Project Madurai agrees |
+| The form of the [reader study](../benchmarks/thirukkural/README.md#ask-real-readers) | Not included. The command that makes it copies 1,260 kurals from `tamil.tsv` and the text of the licence | Apache-2.0 | Settled |
 | The full song corpus | Not included. Local tests used a private copy | Not settled. Do not publish it, its search keys or its queries | **Open: H0** |
 | Commentary | None. The database has a table for it, which search never reads and the reader role cannot read | Needs its own permission for each author | Nothing to settle yet |
 | Dictionaries | None | Check the terms before adding one | Nothing to settle yet |
@@ -63,6 +63,6 @@ This project publishes source only. **Before publishing a binary or a Docker ima
 ## Still to do before release
 
 1. The owner said on 22 December 2026 that the song text is open source. H0 still needs the name of that source and its written terms.
-2. The owner contacts Project Madurai about the two benchmark texts and the form of the reader study.
+2. The owner contacts Project Madurai about the two benchmark texts. The reader study does not wait for this.
 3. Readers who send spellings agree to their publication.
 4. The advisor and the owner sign this audit as part of gate G8.

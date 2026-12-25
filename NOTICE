@@ -40,6 +40,7 @@ unchanged, with their header pages, as Project Madurai requires:
 - benchmarks/thirukkural/source/pmuni0016.html, Nalatiyar, contributed by
   Vidya Pattabiraman.
 
-benchmarks/thirukkural/source/romanised.tsv is taken from the transliteration
-fields of https://github.com/tk120404/thirukkural, under the Apache License,
-Version 2.0. The fields were copied into a table and nothing else was changed.
+benchmarks/thirukkural/source/romanised.tsv and tamil.tsv are taken from the
+transliteration and verse fields of https://github.com/tk120404/thirukkural,
+under the Apache License, Version 2.0. The fields were copied into tables and
+nothing else was changed.

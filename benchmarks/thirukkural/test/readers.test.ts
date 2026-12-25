@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { EditionManifest } from '@pg-tamil/importer/source';
-import { loadKural } from '../src/kural.ts';
+import { compact, loadKural, tamilWords } from '../src/kural.ts';
 import { loadSources, type Sources } from '../src/queries.ts';
 import { byReader, checkFrozen, freeze, readAnswers, readerForm, readerSets } from '../src/readers.ts';
 
@@ -148,18 +148,28 @@ describe('the freeze', () => {
 describe('the form', () => {
   let html: string;
   let verses: [number, string, string][];
-  let study: { tasks: Record<string, number>; verses: typeof verses; header: string };
+  let study: { tasks: Record<string, number>; verses: typeof verses; licence: string };
   beforeAll(async () => {
     html = await readerForm(manifest, sources);
     study = JSON.parse(/<script type="application\/json" id="study">(.*?)<\/script>/s.exec(html)![1]!);
     verses = study.verses;
   });
 
-  test('shows whole kurals in Tamil, without the damaged ones', () => {
+  test('shows whole kurals from the openly licensed copy, spelled like the text that is searched', () => {
     expect(verses.length).toBeGreaterThan(1200);
-    for (const [number, first, second] of verses) {
-      expect([first, second]).toEqual(manifest.songs[number - 1]!.lines.map(l => l.text));
+    for (const [number, ...lines] of verses) {
+      expect(lines).toEqual(sources.tamil[number - 1]);
+      expect(compact(tamilWords(lines.join(' ')))).toBe(compact(manifest.songs[number - 1]!.raw_text.replace('\n', ' ')));
     }
+  });
+
+  test('leaves out damaged kurals', () => {
+    const numbers = new Set(verses.map(([number]) => number));
+    // 154 has a damaged word in both copies, 50 only in the searched one, 1117 only in the other one.
+    // 434 has the same misprint in both. 976 has a word broken in two.
+    for (const damaged of [50, 154, 434, 976, 1117]) expect(numbers).not.toContain(damaged);
+    // No Tamil word starts with a consonant that has no vowel.
+    for (const [number, ...lines] of verses) expect(lines.join(' '), `kural ${number}`).not.toMatch(/(^| )[\u0b95-\u0bb9]\u0bcd/);
   });
 
   test('shows no kural in Latin letters', () => {
@@ -178,10 +188,10 @@ describe('the form', () => {
     expect(study.tasks).toEqual({ memory: 3, shown: 8, absent: 3 });
   });
 
-  test('keeps the text of the header page of Project Madurai', () => {
-    for (const part of ['K. Kalyanasundaram, Lausanne', 'http://www.projectmadurai.org/', 'provided this header page is kept intact.']) {
-      expect(study.header).toContain(part);
-    }
-    expect(study.header).not.toMatch(/<|அறத்துப்பால்/);
+  test('names the source of the verses and carries its licence', () => {
+    expect(html).toContain('github.com/tk120404/thirukkural');
+    expect(study.licence).toMatch(/^Apache License\s+Version 2\.0, January 2004/);
+    expect(study.licence).toContain('END OF TERMS AND CONDITIONS');
+    expect(html).not.toMatch(/madurai|kalyanasundaram/i);
   });
 });

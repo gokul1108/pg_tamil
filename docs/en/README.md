@@ -13,6 +13,7 @@ pg_tamil finds a line of Tamil verse from what a person remembers of it: exact T
 - **Quick start**: this page
 - [Neon guide](../neon.md): run it on managed PostgreSQL
 - [SQL functions](sql-functions.md): use it from SQL on a server you run
+- [Search in SQL](../../examples/sql/README.md): a complete search without the app
 - [Corrections](corrections.md): report a wrong result or a missing spelling
 - [Benchmarks](benchmarks.md): repeat the measurements
 - [Operations](../operations.md): upgrade and roll back the extension
@@ -48,7 +49,7 @@ docker compose -f docker/example/compose.yml down -v
 | Runs on | PostgreSQL 17 with `pg_trgm`, `btree_gin` and `btree_gist`, and a database that passes `pnpm locale-gate`. Neon should, but we have not checked it live yet | A PostgreSQL 16, 17 or 18 server you can install files on |
 | Use it for | The search app and its API | Your own SQL, reports and generated columns |
 
-Both use the same core. On every test fixture they give the same keys, plans and rankings. Only the units of highlight positions differ. Start with the application.
+Both use the same core. On every test fixture they give the same keys, plans and rankings for the same lines. Only the units of highlight positions differ. Start with the application.
 
 ## Search your own songs
 

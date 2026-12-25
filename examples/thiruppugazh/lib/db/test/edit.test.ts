@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import { importEditionWithKeys } from '../../../importer/src/importWithKeys.ts';
 import { editLine } from '../edit.ts';
 import { loadTermStats } from '../stats.ts';
-import { openDatabase, sample } from './database.ts';
+import { blockTermStats, openDatabase, sample, unblockTermStats } from './database.ts';
 
 let db: Awaited<ReturnType<typeof openDatabase>>;
 let edition: number;
@@ -15,6 +15,7 @@ beforeEach(async () => {
     "SELECT l.id FROM song_lines l JOIN songs s ON s.id=l.song_id WHERE song_number='6' AND line_no=1");
   line = Number(rows[0].id);
 });
+afterEach(() => unblockTermStats(db.pool));
 afterAll(async () => db?.close());
 
 test('editLine bumps revision and rebuilds line and song keys, including sibling revisions', async () => {
@@ -61,4 +62,25 @@ test('edits over the byte cap fail before locking', async () => {
     onLocked: async () => { locked = true; },
   })).rejects.toThrow('InputTooLarge');
   expect(locked).toBe(false);
+});
+
+test('an edit is undone when the statistics cannot be rebuilt', async () => {
+  const state = async () => (await db.pool.query(
+    `SELECT s.revision, l.original_text, k.normalized, k.source_revision, ss.terms
+     FROM song_lines l JOIN songs s ON s.id=l.song_id JOIN line_search k ON k.line_id=l.id
+     JOIN song_search ss ON ss.song_id=s.id WHERE l.id=$1`, [line])).rows;
+  const before = await state();
+  await blockTermStats(db.pool);
+  await expect(editLine(db.pool, line, 'தமிழ்', 1)).rejects.toThrow('no statistics');
+  expect(await state()).toEqual(before);
+  await unblockTermStats(db.pool);
+  // The caller can repeat the same call, because the revision did not move.
+  expect(await editLine(db.pool, line, 'தமிழ்', 1)).toEqual({ revision: 2 });
+});
+
+test('two edits of different songs at once both reach the statistics', async () => {
+  const { rows } = await db.pool.query(
+    "SELECT l.id FROM song_lines l JOIN songs s ON s.id=l.song_id WHERE song_number='S3' AND line_no=1");
+  await Promise.all([editLine(db.pool, line, 'தமிழ்', 1), editLine(db.pool, Number(rows[0].id), 'தமிழ்', 1)]);
+  expect(new Map((await loadTermStats(db.pool, 1, edition)).terms).get('தமிழ்')).toBe(2);
 });

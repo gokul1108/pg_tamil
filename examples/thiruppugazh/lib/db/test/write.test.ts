@@ -7,7 +7,7 @@ import { BUNDLE_SHA256 } from '@pg-tamil/wasm';
 import { importEdition } from '../../../importer/src/import.ts';
 import { importEditionWithKeys } from '../../../importer/src/importWithKeys.ts';
 import { withTransaction } from '../client.ts';
-import { openDatabase, sample, other } from './database.ts';
+import { blockTermStats, openDatabase, other, sample, unblockTermStats } from './database.ts';
 
 let db: Awaited<ReturnType<typeof openDatabase>>;
 beforeAll(async () => { db = await openDatabase(); }, 60_000);
@@ -98,4 +98,15 @@ test('source-only entry loads without WASM and can be upgraded with derived keys
   expect((await db.pool.query('SELECT * FROM line_search')).rowCount).toBe(0);
   expect((await importEditionWithKeys(db.pool, sample)).status).toBe('unchanged');
   expect((await db.pool.query('SELECT * FROM line_search')).rowCount).toBe(10);
+});
+
+test('an import is undone when the statistics cannot be built', async () => {
+  onTestFinished(() => unblockTermStats(db.pool));
+  await blockTermStats(db.pool);
+  await expect(importEditionWithKeys(db.pool, sample)).rejects.toThrow('no statistics');
+  for (const table of ['editions', 'songs', 'line_search', 'corpus_stats']) {
+    expect((await db.pool.query(`SELECT 1 FROM ${table}`)).rowCount, table).toBe(0);
+  }
+  await unblockTermStats(db.pool);
+  expect(await importEditionWithKeys(db.pool, sample)).toMatchObject({ status: 'imported', songs: 5 });
 });

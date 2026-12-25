@@ -4,7 +4,7 @@
 
 The `pg_tamil` extension for PostgreSQL 16, 17 and 18. To install it, see [Operations](../operations.md).
 
-- `version` is the rules version. The only one is `1`. What it returns never changes, so you can store and index the results.
+- `version` is the rules version. The only one is `1`. Its keys, letters and tokens never change, so you can store and index them. Scores can still change until the first release.
 - `profile` is always `'literature'`.
 - With a `NULL` argument, `tamil_tokenize` and `tamil_candidates` return no rows. The others return `NULL`.
 - The functions that take a `version` are `IMMUTABLE`, so they work in indexes and generated columns. `tamil_rank` is too. `tamil_letters` and `tamil_length` are `STABLE` and do not. All are `PARALLEL SAFE`.
@@ -107,7 +107,9 @@ The function looks at one line alone. It does not know how common a word is in y
 ### `tamil_plan_query(query text, version integer, stats jsonb) → jsonb`
 ### `tamil_rank(plan jsonb, candidates jsonb) → jsonb`
 
-The two steps of the search engine, for people who build their own retrieval. Their JSON is the native JSON of the [contracts](../../specs/contracts.md) (C8, C10, and the examples in C18). Positions in it are bytes, counted from 0.
+The two steps of the search engine, for people who build their own retrieval. [This complete search](../../examples/sql/README.md) uses both, so start from it.
+
+**Their JSON is experimental.** Its fields can still change before the first release. The format is the native JSON of the [contracts](../../specs/contracts.md) (C8, C10, and the examples in C18). Positions in it are bytes, counted from 0.
 
 - `stats` is `{"song_count": N, "terms": [["word", songs with it], …]}`. Without statistics use `{"song_count": 0, "terms": []}`. A word may have up to 512 bytes.
 - `tamil_rank` takes up to 2,500 candidates. A `jsonb` argument may hold up to 64 MiB.

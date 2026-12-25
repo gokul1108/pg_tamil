@@ -206,9 +206,9 @@ fn idf_bp_formula() {
 
 #[test]
 fn idf_bp_truncates_toward_zero() {
-    // 10000 * (3 - 1) / 3 = 6666.67 → 6666.
-    let s = stats(3, &[("முருகா", 1)]).unwrap();
-    assert_eq!(s.idf_bp("muruka"), 6666);
+    // 10000 * (6 - 1) / 6 = 8333.33 → 8333.
+    let s = stats(6, &[("முருகா", 1)]).unwrap();
+    assert_eq!(s.idf_bp("muruka"), 8333);
 }
 
 #[test]
@@ -249,27 +249,49 @@ fn zero_df_is_stats_invalid() {
 
 #[test]
 fn ubiquitous_boundary() {
-    // 5 * df > N with N = 5: df 1 gives 5 > 5 (false), df 2 gives 10 > 5.
-    let s = stats(5, &[("முருகா", 1), ("பெருமாளே", 2)]).unwrap();
+    // 5 * df > N with N = 25: df 5 gives 25 > 25 (false), df 6 gives 30 > 25.
+    let s = stats(25, &[("முருகா", 5), ("பெருமாளே", 6)]).unwrap();
     assert!(!s.df_ratio_ubiquitous("muruka"));
     assert!(s.df_ratio_ubiquitous("perumale"));
 }
 
 #[test]
+fn ubiquitous_needs_five_songs() {
+    // CR-17. 4 of 5 songs is 80%, but 4 songs are too few to call a term common.
+    let s = stats(5, &[("முருகா", 4), ("பெருமாளே", 5)]).unwrap();
+    assert!(!s.df_ratio_ubiquitous("muruka"));
+    assert_eq!(s.idf_bp("muruka"), 2000);
+    assert!(s.df_ratio_ubiquitous("perumale"));
+}
+
+#[test]
+fn fewer_than_five_songs_have_no_weights() {
+    // CR-17. As with N = 0: a term in the only song would otherwise weigh nothing.
+    for n in 1..5 {
+        let s = stats(n, &[("முருகா", 1), ("பெருமாளே", n)]).unwrap();
+        for skeleton in ["muruka", "perumale", "tamil"] {
+            assert_eq!(s.idf_bp(skeleton), 10000, "N = {n}");
+            assert!(!s.df_ratio_ubiquitous(skeleton), "N = {n}");
+        }
+        assert_eq!(s.song_count(), n);
+    }
+}
+
+#[test]
 fn idf_lookup_by_skeleton_takes_max_df() {
     // பள்ளி and பல்லி both romanize to palli and skeletonize to pali (C6, C7).
-    let s = stats(5, &[("பள்ளி", 3), ("பல்லி", 1)]).unwrap();
-    assert_eq!(s.idf_bp("pali"), 4000); // 10000 * (5 - 3) / 5
-    let r = stats(5, &[("பல்லி", 1), ("பள்ளி", 3)]).unwrap();
+    let s = stats(10, &[("பள்ளி", 6), ("பல்லி", 1)]).unwrap();
+    assert_eq!(s.idf_bp("pali"), 4000); // 10000 * (10 - 6) / 10
+    let r = stats(10, &[("பல்லி", 1), ("பள்ளி", 6)]).unwrap();
     assert_eq!(r.idf_bp("pali"), 4000);
-    // The ubiquity test uses the same max df: 5 * 3 > 5.
+    // The ubiquity test uses the same max df: 5 * 6 > 10.
     assert!(s.df_ratio_ubiquitous("pali"));
 }
 
 #[test]
 fn stats_terms_are_normalized_before_skeleton() {
     // C10: `new` normalizes each term (C2). ஶ்ரீ folds to ஸ்ரீ → sri → sri.
-    let s = stats(4, &[("ஶ்ரீ", 2)]).unwrap();
+    let s = stats(8, &[("ஶ்ரீ", 4)]).unwrap();
     assert_eq!(s.idf_bp("sri"), 5000);
 }
 

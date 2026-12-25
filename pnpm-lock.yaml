@@ -80,6 +80,9 @@ importers:
       '@pg-tamil/wasm':
         specifier: workspace:0.1.0
         version: link:../../bindings/wasm
+      csv-parse:
+        specifier: 7.0.3
+        version: 7.0.3
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

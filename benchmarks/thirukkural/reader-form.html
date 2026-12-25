@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>திருக்குறள் தேடல் ஆய்வு</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #fbf8f0; color: #233e36; font: 17px/1.7 system-ui, sans-serif; overflow-wrap: anywhere }
+main { max-width: 640px; margin: auto; padding: 32px 20px 64px }
+h1 { font-size: 1.5rem; line-height: 1.4; margin: 0 0 8px }
+h1:focus { outline: none }
+[lang=en] { color: #5a6d65; font-size: .92rem; line-height: 1.55 }
+p { margin: 0 0 6px }
+p + p[lang=ta], ul + p { margin-top: 20px }
+ul { padding-left: 1.2em; margin: 16px 0 }
+li { margin-bottom: 10px }
+.verse { font-size: 1.35rem; line-height: 1.9; margin: 24px 0; padding: 16px 20px; background: #fffdf7; border: 1px solid #dfdccc; border-radius: 10px }
+label { display: block; margin-top: 20px }
+label.agree { display: flex; gap: 12px; align-items: flex-start }
+input[type=checkbox] { width: 22px; height: 22px; margin-top: 4px; flex: none; accent-color: #14594d }
+input[type=text], textarea { display: block; width: 100%; margin-top: 6px; padding: 12px; font: inherit; color: inherit; background: #fffdf7; border: 1px solid #8fa398; border-radius: 8px }
+textarea { min-height: 220px; font: 14px/1.6 ui-monospace, monospace; white-space: pre }
+.buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px }
+button { padding: 11px 20px; font: inherit; color: #14594d; background: none; border: 1px solid #8fa398; border-radius: 8px; cursor: pointer }
+button.main { color: #fff; background: #14594d; border-color: #14594d }
+button:disabled { opacity: .45; cursor: default }
+:focus-visible { outline: 3px solid #d59a3a; outline-offset: 2px }
+#step { min-height: 1.7em; margin-bottom: 12px; color: #5a6d65; font-size: .92rem }
+#header { white-space: pre-line; margin-top: 8px }
+summary { cursor: pointer }
+footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid #dfdccc; font-size: .85rem; color: #5a6d65 }
+</style>
+</head>
+<body>
+<main>
+<div id="step" role="status"></div>
+<div id="card"></div>
+<footer lang="en">Verses: திருக்குறள் from Project Madurai (projectmadurai.org), prepared by K. Kalyanasundaram.
+<details><summary>About this text</summary><div id="header"></div></details></footer>
+</main>
+<script type="application/json" id="study">{/*study*/}</script>
+<script>
+'use strict';
+const study = JSON.parse(document.getElementById('study').textContent);
+const TASKS = Object.entries(study.tasks).flatMap(([task, count]) => Array(count).fill(task));
+document.getElementById('header').textContent = study.header;
+const card = document.getElementById('card');
+const step = document.getElementById('step');
+
+function random(below) {
+  const limit = Math.floor(2 ** 32 / below) * below;
+  let n;
+  do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= limit);
+  return n % below;
+}
+
+// The answers survive a reload, and go when the tab is closed. Some browsers allow no storage for a local file.
+const KEY = 'answers';
+const store = action => { try { return action(sessionStorage); } catch { return null; } };
+const verses = [...study.verses];
+const progress = store(s => JSON.parse(s.getItem(KEY))) ?? {
+  // It starts with a letter, so that no spreadsheet reads it as a number.
+  reader: 'r' + Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[random(31)]).join(''),
+  shown: Array.from({ length: study.tasks.shown }, () => verses.splice(random(verses.length), 1)[0]),
+  answers: [], at: -1, saved: false,
+};
+const { reader, shown, answers } = progress;
+function keep(changes) {
+  Object.assign(progress, changes);
+  store(s => s.setItem(KEY, JSON.stringify(progress)));
+}
+addEventListener('beforeunload', event => { if (answers.length && !progress.saved) event.preventDefault(); });
+
+function element(tag, properties = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children);
+  return node;
+}
+const both = (ta, en) => [element('p', { lang: 'ta' }, ta), element('p', { lang: 'en' }, en)];
+const button = (ta, en, onclick, main) => element('button', { type: 'button', className: main ? 'main' : '', onclick }, `${ta} · ${en}`);
+
+function show(title, ...children) {
+  const heading = element('h1', { lang: 'ta', tabIndex: -1 }, title);
+  card.replaceChildren(heading, ...children);
+  scrollTo(0, 0);
+  return heading;
+}
+
+function typing(ta, en, id) {
+  const input = element('input', { type: 'text', id, maxLength: 200, autocomplete: 'off', spellcheck: false });
+  input.setAttribute('autocapitalize', 'off');
+  input.setAttribute('autocorrect', 'off');
+  return { input, label: element('label', {}, element('span', { lang: 'ta' }, ta), ' ', element('span', { lang: 'en' }, en), input) };
+}
+
+function start() {
+  const agree = element('input', { type: 'checkbox', id: 'agree' });
+  const go = button('தொடங்கு', 'Start', () => next(0), true);
+  go.disabled = true;
+  agree.onchange = () => { go.disabled = !agree.checked; };
+  const item = (ta, en) => element('li', {}, ...both(ta, en));
+  show('தமிழை ஆங்கில எழுத்துகளில் எப்படித் தேடுவீர்கள்?',
+    ...both('தமிழ்ப் பாடல் வரிகளைக் கண்டுபிடிக்கும் ஒரு தேடலைச் சோதிக்கிறோம். உண்மையில் மக்கள் எப்படித் தட்டச்சு செய்கிறார்கள் என்று தெரிய வேண்டும். சரி, தவறு என்று எதுவும் இல்லை. சுமார் 10 நிமிடம் ஆகும்.',
+      'We are testing a search for lines of Tamil verse, and want to know how people really type. There is no right or wrong spelling. It takes about 10 minutes.'),
+    element('ul', {},
+      item('நீங்கள் தட்டச்சு செய்வது எல்லோரும் பார்க்கவும் பயன்படுத்தவும் வெளியிடப்படும். உங்கள் பெயர் கேட்கப்படாது. அதற்குப் பதில் ஒரு குறியீடு இருக்கும்.',
+        'What you type will be published for anyone to read and use. You are not asked for your name. A random code stands in its place.'),
+      item('தனிப்பட்ட விவரங்களை எழுத வேண்டாம்.', 'Do not type anything personal.'),
+      item('இந்தப் பக்கம் எதையும் அனுப்பாது. முடிவில் நீங்களே ஒரு கோப்பைச் சேமித்து, உங்களிடம் கேட்டவருக்குக் கொடுப்பீர்கள்.',
+        'This page sends nothing. At the end you save a file and give it to the person who asked you.'),
+      item('பக்கத்தை மூடினால் பதில்கள் அழிந்துவிடும். முடிவில் கோப்பைச் சேமிக்கும் வரை திறந்தே வைத்திருங்கள்.',
+        'Closing the page deletes your answers. Keep it open until you have saved the file at the end.'),
+      item('எப்போது வேண்டுமானாலும் நிறுத்தலாம். வெளியிடப்பட்ட பிறகு முழுவதுமாகத் திரும்பப் பெற முடியாது.',
+        'You can stop at any time. After publication it cannot be taken back completely.')),
+    element('label', { className: 'agree' }, agree, element('span', {},
+      ...both('எனக்கு 18 வயது நிரம்பிவிட்டது. நான் தட்டச்சு செய்வதை வெளியிட ஒப்புக்கொள்கிறேன்.',
+        'I am 18 or older, and I agree that what I type is published.'))),
+    element('div', { className: 'buttons' }, go));
+}
+
+const HOW = ['தமிழை ஆங்கில எழுத்துகளில், நீங்கள் வழக்கமாக எழுதும் விதத்தில்.', 'Tamil in English letters, the way you normally write it.'];
+
+function next(n) {
+  keep({ at: n });
+  if (n === TASKS.length) return finish();
+  step.textContent = `${n + 1} / ${TASKS.length}`;
+  const task = TASKS[n];
+  if (task === 'shown') {
+    const verse = shown[TASKS.slice(0, n).filter(t => t === 'shown').length];
+    show('இதைப் படியுங்கள்',
+      ...both('படித்த பிறகு மறைத்துவிடுங்கள். பிறகு நினைவிலிருந்து தேட வேண்டும்.', 'Read this, then hide it. You will search for it from memory.'),
+      element('div', { className: 'verse', lang: 'ta' }, verse[1], element('br'), verse[2]),
+      element('div', { className: 'buttons' }, button('மறை', 'Hide', () => ask(n, String(verse[0])), true), button('தவிர்', 'Skip', () => next(n + 1)))).focus();
+  } else ask(n, '');
+}
+
+function ask(n, number) {
+  const task = TASKS[n];
+  const { input, label } = typing(...HOW, 'query');
+  const which = task === 'memory' && typing('அது எந்தக் குறள்? எண், அல்லது தமிழில் முதல் சில சொற்கள்.', 'Which one is it? Its number, or its first words in Tamil.', 'which');
+  const [title, ...text] = {
+    memory: ['உங்களுக்கு நினைவிருக்கும் ஒரு குறளைத் தேடுங்கள்',
+      'அதைக் கண்டுபிடிக்க என்ன தட்டச்சு செய்வீர்கள்? ஒரு பகுதி போதும். ஒவ்வொரு முறையும் வேறு குறளைத் தேர்ந்தெடுக்கவும்.', 'Search for a verse of திருக்குறள் that you remember. What would you type to find it? A part is enough. Choose a different one each time.'],
+    shown: ['இப்போது அதைத் தேடுங்கள்',
+      'அதைக் கண்டுபிடிக்க என்ன தட்டச்சு செய்வீர்கள்? ஒரு பகுதி போதும். நினைவில் இருப்பதை மட்டும் எழுதுங்கள்.', 'What would you type to find it? A part is enough. Write only what you remember.'],
+    absent: ['திருக்குறளில் இல்லாத ஒன்றைத் தேடுங்கள்',
+      'வேறு ஒரு தமிழ்ப் பாடல் அல்லது கவிதையிலிருந்து சில சொற்கள். ஒரு வரிக்கு மேல் வேண்டாம்.', 'A few words from another Tamil song or poem, not from திருக்குறள். No more than one line.'],
+  }[task];
+  const complain = (field, message) => { field.setCustomValidity(message); field.reportValidity(); };
+  const form = element('form', { oninput: event => event.target.setCustomValidity(''), onsubmit: event => {
+    event.preventDefault();
+    const query = input.value.trim();
+    if (!/[\p{Script=Tamil}a-z]/iu.test(query)) return complain(input, 'சில சொற்களை எழுதுங்கள் · Type some words');
+    // A row from memory needs a number in the end. A person can look it up from the note.
+    const said = which ? which.input.value.trim() : '';
+    const known = /^\d+$/.test(said) && Number(said) >= 1 && Number(said) <= 1330;
+    if (which && !said) return complain(which.input, 'எண் அல்லது முதல் சில சொற்கள் · Its number or first words');
+    answers.push([task, known ? String(Number(said)) : number, known ? '' : said, query]);
+    next(n + 1);
+  } }, label, ...(which ? [which.label] : []), element('div', { className: 'buttons' },
+    element('button', { type: 'submit', className: 'main' }, 'அடுத்து · Next'), button('தவிர்', 'Skip', () => next(n + 1))));
+  show(title, ...both(...text), form);
+  input.focus();
+}
+
+function finish() {
+  step.textContent = '';
+  if (!answers.length) return void show('பதில் எதுவும் இல்லை', ...both('சேமிக்க எதுவும் இல்லை.', 'There is nothing to save.'));
+  const now = new Date();
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const cell = text => `"${text.replaceAll('"', '""')}"`;
+  const csv = [['reader', 'agreed_on', 'task', 'kural', 'note', 'query'], ...answers.map(a => [reader, day, ...a])]
+    .map(row => row.map(cell).join(',')).join('\n') + '\n';
+  const text = element('textarea', { readOnly: true, value: csv, id: 'answers' });
+  const save = () => {
+    const link = element('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `reader-${reader}.csv` });
+    link.click();
+    keep({ saved: true });
+  };
+  const done = element('p', { role: 'status' });
+  const copy = () => {
+    text.focus();
+    text.select();
+    // The newer clipboard API does not work in a local file.
+    const copied = document.execCommand('copy');
+    if (copied) keep({ saved: true });
+    done.textContent = copied ? 'நகலெடுக்கப்பட்டது · Copied' : 'நகலெடுக்க முடியவில்லை. உரையை நீங்களே நகலெடுங்கள் · Could not copy. Please copy the text yourself';
+  };
+  show('நன்றி!',
+    ...both('கோப்பைச் சேமித்து, உங்களிடம் கேட்டவருக்கு அனுப்புங்கள். சேமிக்க முடியவில்லை என்றால், கீழே உள்ளதை நகலெடுத்து அனுப்பலாம்.',
+      'Thank you! Save the file and send it to the person who asked you. If saving does not work, copy the text below and send that.'),
+    element('div', { className: 'buttons' }, button('கோப்பைச் சேமி', 'Save the file', save, true),
+      button('நகலெடு', 'Copy', copy)), done,
+    element('label', {}, element('span', { lang: 'ta' }, 'இதுதான் வெளியிடப்படும்.'), ' ', element('span', { lang: 'en' }, 'This is what will be published.'), text)).focus();
+}
+
+if (progress.at < 0) start(); else next(progress.at);
+</script>
+</body>
+</html>

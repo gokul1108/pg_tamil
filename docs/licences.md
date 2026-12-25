@@ -13,11 +13,13 @@
 | Lyric text | Two real lines of one song, in the sample editions and quoted in tests and documents | The verse is centuries old. An edition's text, line breaks and corrections may still be protected | **Open: H0** |
 | Romanised Thirukkural | `benchmarks/thirukkural/source/romanised.tsv`, from another project | Apache-2.0. Credited in [NOTICE](../NOTICE) | Settled |
 | Two Project Madurai pages | Thirukkural and Nālaṭiyār, unchanged, for the [Thirukkural benchmark](../benchmarks/thirukkural/README.md#sources) | May be distributed with header and credits intact. Project Madurai also asks to be contacted before online distribution | **Open:** the owner contacts Project Madurai |
+| The form of the [reader study](../benchmarks/thirukkural/README.md#ask-real-readers) | Not included. The command that makes it copies 1,291 kurals and the text of the header page, without the logo | An extract is not the unchanged file, so it needs their permission | **Open:** do not send the form before Project Madurai agrees |
 | The full song corpus | Not included. Local tests used a private copy | Not settled. Do not publish it, its search keys or its queries | **Open: H0** |
 | Commentary | None. The database has a table for it, which search never reads and the reader role cannot read | Needs its own permission for each author | Nothing to settle yet |
 | Dictionaries | None | Check the terms before adding one | Nothing to settle yet |
-| Labels and reader spellings | None. The submission form is empty | Readers must agree to publication before their spellings are committed | **Open: Q.1** |
-| Benchmark reports | Totals and timings. One names the generated query `chinthur`. No lyric lines | Apache-2.0 | Settled |
+| Labels and reader spellings | None. The submission form is empty. The [reader study](../benchmarks/thirukkural/README.md#ask-real-readers) asks for agreement first | Readers must agree to publication before their spellings are committed | **Open: Q.1** |
+| Search feedback of a running app | None. It stays in the operator's database | Not for publication ([privacy notes](operations.md#reader-feedback-and-privacy)) | Settled |
+| Benchmark reports | Totals and timings. One names the generated query `chinthur`. The Thirukkural reports list the queries that failed, among them single lines of that text. No line of the private song corpus | Apache-2.0. For the quoted lines, see the row on Project Madurai | Settled, except for the Project Madurai row |
 | Font | Noto Sans Tamil, bundled into the app at build time from its npm package | SIL OFL 1.1. Keep its licence with any copy of the built app | Settled for source |
 
 Every edition has a `licence_terms` field, and the importer stores it with the songs. The sample says that it is a test fixture.
@@ -49,6 +51,7 @@ This project publishes source only. **Before publishing a binary or a Docker ima
 | Line and song length | 4,096 and 65,536 bytes, checked in the core |
 | Extension arguments | Text, `jsonb`, statistics and candidates have an upper size, and error messages are cut at 300 bytes. Ranking and building statistics can be cancelled |
 | Feedback body | 16 KiB |
+| Feedback privacy | The search page says what Correct and Wrong save. Nothing expires by itself, so the operator has to delete it ([how](operations.md#reader-feedback-and-privacy)) |
 | Rate limit | 30 requests at once per address, then one more every 2 seconds. Search and feedback count separately. It counts per process and trusts the last `X-Forwarded-For` entry, so the proxy in front must set that. `/api/analyze` has no limit: it uses no database and accepts 200 characters |
 | Time limit | 3 seconds per search. PostgreSQL stops each statement of the reader after 2 |
 | Reader role | Reads the search tables and adds feedback. It cannot read feedback or commentary, or change a song. Tested |
@@ -60,6 +63,6 @@ This project publishes source only. **Before publishing a binary or a Docker ima
 ## Still to do before release
 
 1. The owner said on 22 December 2026 that the song text is open source. H0 still needs the name of that source and its written terms.
-2. The owner contacts Project Madurai about the two benchmark texts.
+2. The owner contacts Project Madurai about the two benchmark texts and the form of the reader study.
 3. Readers who send spellings agree to their publication.
 4. The advisor and the owner sign this audit as part of gate G8.

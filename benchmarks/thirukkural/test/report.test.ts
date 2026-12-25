@@ -72,3 +72,30 @@ test('states the real number of warm-up queries', () => {
   expect(warmUp(labels)).toHaveLength(1);
   expect(report).toContain('after 1 untimed warm-up queries');
 });
+
+test('the SQL example is shown but is no baseline', () => {
+  const runs = [run('C', [['9'], ['9'], ['3'], ['5']]), run('D', [['1'], ['7', '2'], ['3'], []]), run('S', [['1'], ['2'], ['3'], []])];
+  const text = renderKural(sets, runs, {});
+  expect(text.split('\n').find(l => l.startsWith(`| ${SETS[0].title}`))).toMatch(/\| 2 \| 0\.0% \| \*\*50\.0%\*\* \| 100\.0% \|$/);
+  const details = text.split('## Details')[1]!;
+  expect(details).toContain('| D − C |');
+  expect(details).not.toContain('− S |');
+  expect(details).not.toContain('| S |');
+  expect(text).toContain('## The SQL example\n\nIt gave the same lines, kurals and scores as pg_tamil in the application for 3 of 4 queries.');
+  expect(report).not.toContain('## The SQL example');
+});
+
+test('a query cannot change the report', () => {
+  const query = 'a | b ![x](https://example.org) <b> `c`';
+  const only = [set('tamil-line', [label('x1', { query, accept: [{ song_number: '1', line_no: 1, spans: [] }] })])];
+  const outcomes = only[0]!.labels.map(l => ({ label: l, ms: 1, result: { status: 'no_confident_match' as const, candidates: [], lines: [], songs: [] } }));
+  const row = renderKural(only, [{ system: 'D', outcomes }], {}).split('\n').find(l => l.startsWith('| x1'));
+  expect(row).toBe('| x1 | a \\| b \\!\\[x\\]\\(https\\:\\/\\/example\\.org\\) \\<b\\> \\`c\\` | 1 | no answer |');
+});
+
+test('says how an answer is judged when only whole kurals count', () => {
+  expect(report).toContain('For every other query it is the line itself.');
+  const whole = renderKural(sets.filter(s => s.category !== 'exact'), [run('D', [['1'], ['2'], ['3'], []])], {});
+  expect(whole).not.toContain('it is the line itself');
+  expect(whole).toContain('The right answer is the number of the kural, whichever part of it the query has.');
+});

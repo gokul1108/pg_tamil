@@ -24,14 +24,14 @@ Issues are public. Leave out anything personal.
 | A spelling habit that applies to all Tamil text | A new **rule** | The project owner, with a Tamil reader |
 | A wrong result with no clear cause | With your permission, it can become a development test, so that a later change does not repeat it. It is never used for the final evaluation, because it is public | Two reviewers who do not see each other's answer |
 
-The Correct and Wrong buttons in the app only record an opinion for later review. They do not change the search.
+The Correct and Wrong buttons in the app save your search, the line and the time for later review. They do not change the search. Whoever runs the app decides how long to keep this ([notes for them](../operations.md#reader-feedback-and-privacy)).
 
 ## Why rules change slowly
 
-The rules in version 1 are frozen, because people store and index their results. A new rule therefore needs a new rules version, and:
+The spelling rules in version 1 are frozen, because people store and index their results. (How matches are ranked can still change until the first release.) A new rule therefore needs a new rules version, and:
 
 - examples from more than one song or work;
-- queries that must **not** match because of it, since a rule that finds more also confuses more. பள்ளி and பல்லி must stay apart;
+- queries that must **not** match because of it, since a rule that finds more also confuses more. For example, பல்லி may appear as a near match for பள்ளி, but a line with பள்ளி itself must come first;
 - expected results written by hand from the rule, not copied from the program;
 - a change request in [specs/changes.md](../../specs/changes.md).
 

@@ -9,6 +9,7 @@ test('search, feedback and song context', async ({ page }) => {
   await expect(page.locator('mark').first()).toHaveText('முத்தைத்தரு பத்தித்');
   await expect(page.getByText('Found across lines')).toHaveCount(0);
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect(page.getByText('Correct and Wrong save your search, the line and the time')).toBeVisible();
   await page.getByRole('button', { name: 'Correct' }).first().click();
   await expect(page.getByText('Feedback saved')).toBeVisible();
   await withClient(process.env.DATABASE_URL_WRITER!, async c => {

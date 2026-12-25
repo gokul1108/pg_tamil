@@ -391,6 +391,7 @@ test('loadLabels refuses test split without recorded authorization', ...);
 - **Run C.**
   - A naive per-letter transliteration is stored in table `baseline_c(line_id, roman)`, with a `gist_trgm_ops` index, and ranked by `$1 <<-> roman`.
   - It is implemented independently and must not import the core.
+- **Two lines (CR-19).** Each run also searches every pair of neighbouring lyric lines, joined with a space, in the same way. A pair answers only for its song, with both lines as support, and only when it scores higher than every single line of that song. Line results and candidates do not change.
 - **CLI:** `pnpm bench:baselines --edition <dir> --labels <file> --out <md>`.
 
 - [ ] **Step 1: Write the failing tests** against the sample edition:
@@ -760,7 +761,7 @@ export function tokenize(text: string, version: number): Result<{ text: string; 
   - `idf_bp_formula`: with N = 5, df = 5 gives 0 and df = 1 gives 8000.
   - `empty_stats_idf_is_10000`.
   - `df_above_n_is_stats_invalid`.
-  - `ubiquitous_boundary`: with N = 5, df = 1 is not ubiquitous and df = 2 is.
+  - `ubiquitous_boundary` (CR-17): with N = 25, df = 5 is not ubiquitous and df = 6 is. With N = 5, df = 4 is not and df = 5 is.
   - `idf_lookup_by_skeleton_takes_max_df`: with N = 5, பள்ளி at df 3 and பல்லி at df 1 both have skeleton `pali`, so `idf_bp("pali")` is 4000.
   - `zero_df_is_stats_invalid`.
   - `key_fixtures.rs` runs every case in `fixtures/keys/v1.jsonl`.
@@ -928,10 +929,8 @@ Hit@1 for these spellings is a G4 criterion.
 - **`writeDerived(c, songId, prepared, revision)`.** It runs inside a transaction that already holds the song row lock.
   - It upserts `line_search` (`source_revision = revision`) and `song_search`.
   - It deletes derived rows of lines that no longer exist or are no longer lyric.
-- **`rebuildTermStats(pool, version, editionId)`.**
-  - In its own transaction, it recomputes `term_stats` and `corpus_stats`, and sets `rebuilt_at = now()`.
-  - After the commit, it calls `invalidateTermStats(editionId)`.
-  - It is called after every committed import, edit or backfill that touches the edition.
+- **`writeTermStats(c, version, editionId)`** (CR-18). Inside the caller's transaction, it recomputes `term_stats` and `corpus_stats`, and sets `rebuilt_at = now()`. An import or an edit calls it last, so the text, the keys and the statistics are saved together or not at all. The caller calls `invalidateTermStats(editionId)` after the commit.
+- **`rebuildTermStats(pool, version, editionId)`.** The same in a transaction of its own, followed by `invalidateTermStats(editionId)`. A backfill calls it at the end for every edition it touched, and running the backfill again repeats it.
 - **`loadTermStats(pool, version, editionId)` and `invalidateTermStats(editionId)`**, in `lib/db/stats.ts`.
   - `loadTermStats` returns the C10 `TermStats` JSON and caches it per `(version, editionId)` for at most 60 seconds.
   - `invalidateTermStats` clears that edition's entries in this process.
@@ -942,8 +941,8 @@ Hit@1 for these spellings is a G4 criterion.
 - **`importEditionWithKeys(pool, dir): Promise<ImportReport>`**, in `importer/src/importWithKeys.ts`. The importer CLI, T4.1a–c, T4.2b, G3 final and T4.4a use it. T0.3's `importEdition` stays source-only.
 - **Import protocol** of `importEditionWithKeys`:
   1. Parse the manifest, then call `prepareSong` for **every** song, all outside any transaction.
-  2. Open one transaction. Call `ensureRulesVersion`, then `writeSource` to insert the edition, songs and lines. For each song, take `SELECT … FOR UPDATE` on its row, then call `writeDerived`. Commit.
-  3. Call `rebuildTermStats`.
+  2. Open one transaction. Call `ensureRulesVersion`, then `writeSource` to insert the edition, songs and lines. For each song, take `SELECT … FOR UPDATE` on its row, then call `writeDerived`. Then call `writeTermStats`. Commit.
+  3. Call `invalidateTermStats`.
 
 - [ ] **Step 1: Write the failing tests.** Run them through PgBouncer on port 64317.
   - `import derives keys equal to fixture golden`.
@@ -971,7 +970,7 @@ Hit@1 for these spellings is a G4 criterion.
      - If `songs.revision ≠ expectedRevision`, throw `RevisionConflict`.
      - If the song's line texts changed since step 1, also throw `RevisionConflict`.
   3. Update the text, set `songs.revision = expectedRevision + 1`, and call `writeDerived` with the new revision. Every lyric line of the song, siblings included, gets the new `source_revision`.
-  4. After the commit, call `rebuildTermStats`.
+  4. Call `writeTermStats` in the same transaction. After the commit, call `invalidateTermStats`.
 
 - [ ] **Step 1: Write the failing tests:**
   - `editLine bumps revision and rebuilds line and song keys`;
@@ -1096,10 +1095,10 @@ Hit@1 for these spellings is a G4 criterion.
   - `short_query_needs_6500`.
   - `cross_line_song_scores_7000_compact_6000_skeleton`.
   - `cross_line_requires_two_lines`: a song where one line verifies every fragment is not a cross-line song.
-  - `cross_line_all_ubiquitous_capped`: query `முத்தை சரவண` on song 6 (lines 1 and 2, two distinct fragments on two different lines) with synthetic `TermStats` `{"song_count": 5, "terms": [["முத்தை", 2], ["சரவண", 2]]}`. Both fragments are ubiquitous (`5 * 2 > 5`). The song passes two-line qualification but is capped at 4999, so `songs = []` and the status is `NoConfidentMatch`. The control is `song_only_success_status_ok` below, which uses the same query with the real sample stats.
+  - `cross_line_all_ubiquitous_capped`: query `முத்தை சரவண` on song 6 (lines 1 and 2, two distinct fragments on two different lines) with synthetic `TermStats` `{"song_count": 20, "terms": [["முத்தை", 5], ["சரவண", 5]]}`. Both fragments are ubiquitous (at least 5 songs, and `5 * 5 > 20`). The song passes two-line qualification but is capped at 4999, so `songs = []` and the status is `NoConfidentMatch`. The control is `song_only_success_status_ok` below, which uses the same query with the real sample stats.
   - `song_only_success_status_ok`: `முத்தை சரவண` gives `Ok`, `results = []`, song 6 at 7000 with `cross_line` and lines `[1, 2]`, and no suggestions.
   - `cross_line_merges_with_line_result`: on a tie, the line's `match_kind` wins.
-  - `evidence_table`: one case per tier, plus `OrderedTerms` absent for a single token and `RareTerm` present only when `stats_song_count > 0`.
+  - `evidence_table`: one case per tier, plus `OrderedTerms` absent for a single token and `RareTerm` present only when `stats_song_count >= 5`.
   - `elision_variant_weights_use_max_source_idf`.
   - `invalid_alias_span_ignored`, in Rust and through WASM with an unconvertible UTF-16 alias span (C12). Both give the same `Ranking`.
   - `compact_alias_on_mixed_query_not_alias_tier`.

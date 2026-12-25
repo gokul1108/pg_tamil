@@ -176,6 +176,7 @@ jobs:
           PGRX_SKIP_BUILD: "1"
       # T6.3: the SQL functions of an installed extension give the same bytes as
       # native Rust and WASM, and Run E gives the same responses as Run D.
+      # examples/sql/search.sql answers the fixture queries like the application.
       - name: Start PostgreSQL with the extension
         run: docker compose -f docker/compose.yml up -d --wait --build postgres-native
         env:
@@ -192,11 +193,11 @@ jobs:
         with:
           tool: wasm-pack@0.15.1
       - run: pnpm install --frozen-lockfile
-      - name: Parity, Run E, upgrade and downgrade
+      - name: Parity, Run E, the SQL example, upgrade and downgrade
         run: |
           bindings/wasm/scripts/parity.sh
           pnpm --filter @pg-tamil/lib build
-          pnpm --filter @pg-tamil/baselines exec vitest run test/runE.test.ts
+          pnpm --filter @pg-tamil/baselines exec vitest run test/runE.test.ts test/runS.test.ts
           pnpm test:pgrx-upgrade
         env:
           # The local throwaway credential from docker/compose.yml.

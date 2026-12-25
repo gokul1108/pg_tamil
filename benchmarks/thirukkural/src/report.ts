@@ -37,10 +37,12 @@ function followUp({ missed, fetched, bothLines, respelled }: Diagnosis): string 
   ]);
 }
 
+const answer = ({ status, lines, songs }: QueryOutcome['result']) => JSON.stringify([status, lines, songs]);
+
 /** The first queries of a run pay for connections and caches, so these run once untimed. */
 export const warmUp = <T>(labels: readonly T[]): T[] => labels.filter((_, i) => i % 20 === 0);
 
-/** Output depends only on the arguments. Run D is pg_tamil; the others are baselines. */
+/** Output depends only on the arguments. Run D is pg_tamil and S its SQL example. The others are baselines. */
 export function renderKural(sets: readonly QuerySet[], runs: readonly RunResult[], environment: unknown, diagnosis?: Diagnosis): string {
   const part = (run: RunResult, set: QuerySet) => {
     const ids = new Set(set.labels.map(l => l.id));
@@ -59,7 +61,11 @@ export function renderKural(sets: readonly QuerySet[], runs: readonly RunResult[
   });
   const wrong = (d?.outcomes ?? []).filter(o => o.label.category === 'negative' && o.result.status === 'ok')
     .map(o => [o.label.id, o.label.query, o.result.lines[0] ? `${o.result.lines[0].song_number}, line ${o.result.lines[0].line_no}` : `${o.result.songs[0]!.song_number}`]);
-  const baselines = runs.filter(r => r.system !== 'D');
+  const s = runs.find(r => r.system === 'S');
+  const same = s?.outcomes.filter((o, i) => d && answer(o.result) === answer(d.outcomes[i]!.result)).length;
+  // The SQL example does not say which lines it fetched, so the detailed tables leave it out.
+  const detailed = runs.filter(r => r !== s);
+  const baselines = detailed.filter(r => r !== d);
   return [
     '## Right answer first',
     'For a whole kural, the right answer is its number. For every other query it is the line itself.', right(1),
@@ -73,11 +79,12 @@ export function renderKural(sets: readonly QuerySet[], runs: readonly RunResult[
     '## Every miss of pg_tamil',
     misses.length ? table(['Id', 'Query', 'Right kural', 'Found'], misses) : 'None.',
     ...(wrong.length ? ['## Every wrong answer of pg_tamil to an absent text', table(['Id', 'Query', 'Kural given'], wrong)] : []),
+    ...(s && d ? ['## The SQL example', `It gave the same lines, kurals and scores as pg_tamil in the application for ${same} of ${s.outcomes.length} queries.`] : []),
     ...(diagnosis ? ['## Follow-up', followUp(diagnosis)] : []),
     '## Details',
     'Intervals are 95%. "Song" means a whole kural here. Hit rates use Wilson intervals. MRR, recall and differences resample kurals. "Cross-line Hit@5" also needs both lines of the kural listed as support. The strongest baseline is the best of A to C on the first metric shown, picked after the run.',
     ...sets.flatMap(set => {
-      const parts = runs.map(r => part(r, set));
+      const parts = detailed.map(r => part(r, set));
       const own = parts.find(r => r.system === 'D');
       const best = strongestBaseline(parts.filter(r => baselines.some(b => b.system === r.system)), set.category);
       return [`### ${set.title}`, categorySection(set.category, parts),

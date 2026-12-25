@@ -23,7 +23,7 @@ export const SETS = [
   { name: 'roman-mixed', category: 'negative', size: 200, title: 'Tanglish, the first line of one kural and the second of another' },
 ] as const satisfies readonly { name: string; category: Label['category']; size: number; title: string }[];
 export type SetName = (typeof SETS)[number]['name'];
-export type QuerySet = (typeof SETS)[number] & { labels: Label[] };
+export type QuerySet = { name: string; category: Label['category']; title: string; labels: Label[] };
 
 export interface Sources {
   /** The two lines of each kural, as another project romanised them. */

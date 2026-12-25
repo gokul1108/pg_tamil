@@ -1,19 +1,12 @@
-import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { cpus } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
-import { RUNS, sha256, withEdition } from '@pg-tamil/baselines/src/edition.ts';
-import { runSystem, type RunResult, type SearchSystem } from '@pg-tamil/harness/src/run.ts';
-import { BUNDLE_SHA256 } from '@pg-tamil/wasm';
 import { compareNative } from '@pg-tamil/baselines/src/runE.ts';
-import { loadSqlSearch, runS } from '@pg-tamil/baselines/src/runS.ts';
 import { diagnose } from './diagnose.ts';
 import { loadKural } from './kural.ts';
+import { extensionServer, measure } from './measure.ts';
 import { buildSets, loadSources } from './queries.ts';
-import { rankOf, renderKural, warmUp } from './report.ts';
-
-const WASM = new URL('../../../bindings/wasm/pkg/pg_tamil_wasm_bg.wasm', import.meta.url);
+import { rankOf, renderKural } from './report.ts';
 
 const INTRO = `# Thirukkural benchmark
 
@@ -30,28 +23,12 @@ export async function benchKural(out: string, round = 1): Promise<void> {
   const sources = await loadSources();
   const sets = buildSets(manifest, sources, { round });
   const labels = sets.flatMap(s => s.labels);
-  const server = process.env.PG_TAMIL_PGRX_URL;
-  const warmedUp = async (system: SearchSystem) => {
-    await runSystem(system, warmUp(labels));
-    return runSystem(system, labels);
-  };
-  const sql = server ? await withEdition(manifest, [], async ({ pool }) => {
-    await loadSqlSearch(pool, manifest);
-    return warmedUp(runS(pool, manifest));
-  }, server) : undefined;
-  const report = await withEdition(manifest, RUNS, async ({ systems, pool }) => {
-    const { rows } = await pool.query<{ server_version: string }>('SHOW server_version');
-    const runs: RunResult[] = [];
-    for (const system of systems) runs.push(await warmedUp(system));
-    const missed = runs.at(-1)!.outcomes.filter(o => /^roman-couplet-\d/.test(o.label.id) && rankOf(o) !== 1);
-    const diagnosis = await diagnose(systems.at(-1)!, missed, kural => sources.romanised[Number(kural) - 1]!.map(l => l.toLowerCase()));
-    return renderKural(sets, sql ? [...runs, sql] : runs, {
-      round, postgres: rows[0]!.server_version, node: process.version, cpu: cpus()[0]?.model ?? 'unknown',
-      source_sha256: manifest.manifest_sha256, queries_sha256: sha256(labels), bundle_sha256: BUNDLE_SHA256,
-      // The bundle holds the rules only, so this tells two versions of the core apart.
-      wasm_sha256: createHash('sha256').update(await readFile(WASM)).digest('hex'),
-    }, diagnosis);
+  const { runs, environment, extra } = await measure(manifest, labels, (d, run) => {
+    const missed = run.outcomes.filter(o => /^roman-couplet-\d/.test(o.label.id) && rankOf(o) !== 1);
+    return diagnose(d, missed, kural => sources.romanised[Number(kural) - 1]!.map(l => l.toLowerCase()));
   });
+  const report = renderKural(sets, runs, { round, ...environment }, extra);
+  const server = extensionServer();
   const extension = server
     ? await compareNative(manifest, labels.map(l => l.query), { server, rounds: 0 }).then(r =>
       `pg_tamil ${r.extension} on PostgreSQL ${r.postgres} gave the same response as the application for ${r.queries - r.differences.length} of ${r.queries} queries.`)

@@ -36,6 +36,9 @@
     "prebench:report": "pnpm --filter @pg-tamil/wasm --filter @pg-tamil/lib build",
     "prebench:kural": "pnpm --filter @pg-tamil/lib build",
     "bench:kural": "node benchmarks/thirukkural/src/cli.ts",
+    "study:form": "node benchmarks/thirukkural/src/readers.ts form",
+    "prestudy:score": "pnpm --filter @pg-tamil/lib build",
+    "study:score": "node benchmarks/thirukkural/src/readers.ts score",
     "bench:report": "node benchmarks/thiruppugazh/baselines/src/fullReport.ts"
   },
   "devDependencies": {

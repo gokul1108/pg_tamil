@@ -8,7 +8,24 @@ export DATABASE_URL=postgres://pgtamil:pgtamil@localhost:54317/pgtamil # local t
 pnpm bench:kural --out tmp/kural.md
 ```
 
-It takes about a minute and a half. `--round 2`, `3` and so on use other queries. No set repeats one of its own queries from an earlier round, but a kural can return in another set or with other mistakes. With `PG_TAMIL_PGRX_URL` set ([how](../../docs/en/benchmarks.md)) it also compares the PostgreSQL extension with the application, which adds about 40 seconds.
+It takes about a minute and a half. `--round 2`, `3` and so on use other queries. No set repeats one of its own queries from an earlier round, but a kural can return in another set or with other mistakes. With `PG_TAMIL_PGRX_URL` set ([how](../../docs/en/benchmarks.md)) it also measures [search in plain SQL](../../examples/sql/README.md) and compares the PostgreSQL extension with the application. That adds about a minute and a half.
+
+## Compared with other ways to search, 25 December 2026
+
+Right answers in first place, on the queries of round 3 ([full report](reports/2026-12-25-round-3.md)):
+
+| Query | Queries | Transliteration + `pg_trgm` | pg_tamil in the app | pg_tamil in plain SQL |
+|---|---:|---:|---:|---:|
+| Tanglish: one line | 400 | 92.5% | 99.8% | 99.8% |
+| Tanglish: the first two words | 200 | 92.0% | 99.5% | 99.5% |
+| Tanglish: one line with a typing mistake | 200 | 83.0% | 95.0% | 95.0% |
+| Tanglish: the whole kural | 200 | 97.0% | 100% | 100% |
+| Tanglish: the whole kural with two typing mistakes | 200 | 88.0% | 98.0% | 98.0% |
+| *Two mixed kurals: wrong answers, lower is better* | 200 | 43.5% | 0% | 0% |
+
+- PostgreSQL's substring and full-text search find no Tanglish at all.
+- [Plain SQL](../../examples/sql/README.md) gave exactly the app's answer for all 3,000 queries.
+- **This corrects the reports of 22 December.** There the other ways of searching saw only single lines, so a whole kural had no fair comparison: transliteration got 51.5% and 29.5% where it now gets 97.0% and 88.0%. pg_tamil's own figures have not changed.
 
 ## Result on 22 December 2026
 
@@ -25,12 +42,43 @@ Round 1 found a weak point: pg_tamil gave no confident answer to 47 of 200 whole
 | **Tanglish: the whole kural** | 200 | 87.0% | **100%** |
 | **Tanglish: the whole kural with two typing mistakes** | 200 | 6.0% | **98.0%** |
 
-The figures are right answers in first place. For 800 queries with no right answer, both versions gave the same single confident answer, which is wrong. 600 of them come from another work, and 200 join the first line of one kural to the second line of another. The time per search did not change measurably. The extension gave the same response as the application for all 3,000 queries.
+The figures are right answers in first place. For 800 queries with no right answer, both versions gave the same single confident answer, which is wrong. 600 of them come from another work, and 200 join the first line of one kural to the second line of another. The time per search did not change measurably. With the same lines to rank, the extension gave the same response as the application for all 3,000 queries.
 
 Earlier reports:
 
 - [Round 1](reports/2026-12-22.md) is from before the change, and its queries were used to develop it.
 - Round 2 compares [before](reports/2026-12-22-round-2-before-cr15.md) with a [first version](reports/2026-12-22-round-2.md) of the change, which the review then tightened. Whole kurals rose from 77.0% to 99.0% there.
+
+## Ask real readers
+
+**Prepared, not started.** The figures above come from a script. This study asks people instead: 15 readers give about 200 searches.
+
+1. **First,** contact Project Madurai ([why](#sources)), because the form contains its verses. Let a Tamil reader check the wording of the form.
+2. **Make the form.** It is one HTML file that works offline on a phone or a computer:
+
+   ```sh
+   pnpm study:form --out tmp/reader-form.html
+   ```
+
+3. **Send it to readers.** It takes about 10 minutes and asks for 14 searches:
+
+   | Searches | What the reader does |
+   |---:|---|
+   | 3 | Remembers a kural and searches for it |
+   | 8 | Reads a kural in Tamil script, hides it, and searches for it from memory |
+   | 3 | Searches for a few words of another song or poem, which must not be found |
+
+   The form asks for consent to publish and never asks for a name. It sends nothing: the reader saves a file and gives it to you. It shows no kural in Latin letters, so please do not suggest a spelling either. For someone who does not read Tamil script, read the kural aloud.
+4. **Collect the files in one folder,** outside this repository. Where a reader wrote the first words of a kural in `note`, fill in its number in `kural`. Remove rows with anything personal. Remove a search for "another song" that does come from the Thirukkural. Change nothing else, and note what you removed.
+5. **Do not change the search** from the first answer until the score. Then score all files together, after the [development setup](../../README.md#development):
+
+   ```sh
+   pnpm study:score <folder> --out tmp/readers.md
+   ```
+
+6. **Publish that first result, good or bad,** with the files. After that the searches may be used to improve pg_tamil, so a later claim needs new readers.
+
+The report shows pg_tamil next to the other ways of searching, every miss, and each reader. With 15 readers it gives a rough picture: one person's habits can move it by several points. It does not count towards gate G4, which needs searches that two people have checked.
 
 ## What it does not show
 

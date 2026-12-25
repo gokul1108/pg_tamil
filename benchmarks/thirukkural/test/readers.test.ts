@@ -1,9 +1,11 @@
-import { readFile } from 'node:fs/promises';
-import { beforeAll, describe, expect, test } from 'vitest';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { EditionManifest } from '@pg-tamil/importer/source';
 import { loadKural } from '../src/kural.ts';
 import { loadSources, type Sources } from '../src/queries.ts';
-import { byReader, readAnswers, readerForm, readerSets } from '../src/readers.ts';
+import { byReader, checkFrozen, freeze, readAnswers, readerForm, readerSets } from '../src/readers.ts';
 
 let manifest: EditionManifest;
 let sources: Sources;
@@ -31,8 +33,21 @@ describe('the answers of a reader', () => {
     ['with a number that does not exist', 'r1,2026-12-27,memory,1331,,agara', 'a.csv, row 1: write the number of the kural'],
     ['of an absent text with a number', 'r1,2026-12-27,absent,5,,agara', 'a.csv, row 1: an absent text has no number'],
     ['without a reader code', ',2026-12-27,shown,1,,agara', 'a.csv, row 1: no reader code'],
+    ['with a code that a spreadsheet changed', '1.00E+05,2026-12-27,shown,1,,agara', 'a.csv, row 1: no reader code'],
+    ['with a date that does not exist', 'r1,2026-02-31,shown,1,,agara', 'a.csv, row 1: no date of agreement'],
+    ['with a date that a spreadsheet changed', 'r1,27/12/2026,shown,1,,agara', 'a.csv, row 1: no date of agreement'],
+    ['without a word to search for', 'r1,2026-12-27,shown,1,,???', 'a.csv, row 1: EmptyQuery'],
+    ['with more than 200 characters', `r1,2026-12-27,shown,1,,${'a'.repeat(201)}`, 'a.csv, row 1: QueryTooLong'],
+    ['with a line break', 'r1,2026-12-27,shown,1,,"agara\n## Heading"', 'a.csv, row 1: line break'],
   ])('are refused %s', (_, row, message) => {
     expect(() => readAnswers('a.csv', csv(row))).toThrow(message);
+  });
+
+  test('are refused when a file has more than one reader, or more answers than the form asks for', () => {
+    expect(() => readAnswers('a.csv', csv('r1,2026-12-27,shown,1,,agara', 'r2,2026-12-27,shown,2,,katra'))).toThrow('a.csv: more than one reader');
+    const four = [1, 2, 3, 4].map(n => `r1,2026-12-27,memory,${n},,agara`);
+    expect(readAnswers('a.csv', csv(...four.slice(1)))).toHaveLength(3);
+    expect(() => readAnswers('a.csv', csv(...four))).toThrow('a.csv: 4 answers for "memory", the form asks for 3');
   });
 
   test('are refused with other columns', () => {
@@ -41,9 +56,9 @@ describe('the answers of a reader', () => {
 });
 
 describe('the query sets', () => {
-  const answers = () => readAnswers('a.csv', csv(
-    'r1,2026-12-27,memory,1,,agara mudhala', 'r1,2026-12-27,shown,391,,karka kasadara',
-    'r2,2026-12-28,shown,2,,katradhanal', 'r2,2026-12-28,absent,,,some other song'));
+  const answers = () => [
+    ...readAnswers('a.csv', csv('r1,2026-12-27,memory,1,,agara mudhala', 'r1,2026-12-27,shown,391,,karka kasadara')),
+    ...readAnswers('b.csv', csv('r2,2026-12-28,shown,2,,katradhanal', 'r2,2026-12-28,absent,,,some other song'))];
 
   test('accept the whole kural, or nothing for an absent text', () => {
     const sets = readerSets(manifest, answers());
@@ -71,12 +86,73 @@ describe('the query sets', () => {
   });
 });
 
+describe('the freeze', () => {
+  const git = { sha: 'abc123', dirty: false };
+  let folder: string;
+  const put = (name: string, text: string) => writeFile(join(folder, name), text);
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'readers-'));
+    await put('a.csv', csv('r1,2026-12-27,shown,391,,karka kasadara'));
+    await put('b.csv', csv('r2,2026-12-28,absent,,,some other song'));
+    await put('removed.txt', 'nothing\n');
+  });
+  afterEach(() => rm(folder, { recursive: true }));
+
+  test('keeps the files and the version of the search', async () => {
+    const checksum = await freeze(folder, git);
+    const { frozen, answers, removed, ...rest } = await checkFrozen(folder, git);
+    expect(rest.checksum).toBe(checksum);
+    expect(checksum).toMatch(/^[0-9a-f]{64}$/);
+    expect(frozen).toMatchObject({ commit: 'abc123' });
+    expect(Object.keys(frozen.files)).toEqual(['a.csv', 'b.csv', 'removed.txt']);
+    expect(answers.map(a => a.reader)).toEqual(['r1', 'r2']);
+    expect(removed).toBe('nothing');
+  });
+
+  test('happens once, from a clean checkout, with a note of what was removed', async () => {
+    await expect(freeze(folder, { ...git, dirty: true })).rejects.toThrow('uncommitted');
+    await rm(join(folder, 'removed.txt'));
+    await expect(freeze(folder, git)).rejects.toThrow('removed.txt');
+    await put('removed.txt', ' \n');
+    await expect(freeze(folder, git)).rejects.toThrow('removed.txt');
+    await put('removed.txt', 'nothing');
+    await freeze(folder, git);
+    await expect(freeze(folder, git)).rejects.toThrow('EEXIST');
+  });
+
+  test.each([
+    ['a changed answer', () => put('a.csv', csv('r1,2026-12-27,shown,391,,karka')), 'a.csv has changed'],
+    ['a new file', () => put('c.csv', csv('r3,2026-12-27,shown,1,,agara')), 'c.csv has changed'],
+    ['a missing file', () => rm(join(folder, 'b.csv')), 'b.csv has changed'],
+    ['a changed note', () => put('removed.txt', 'one row'), 'removed.txt has changed'],
+    ['an earlier score', () => put('report.md', ''), 'has been scored'],
+  ])('stops the score after %s', async (_, change, message) => {
+    await freeze(folder, git);
+    await change();
+    await expect(checkFrozen(folder, git)).rejects.toThrow(message);
+  });
+
+  test('stops the score with another version of the search, and without a freeze', async () => {
+    await expect(checkFrozen(folder, git)).rejects.toThrow('study:freeze');
+    await freeze(folder, git);
+    await expect(checkFrozen(folder, { sha: 'def456', dirty: false })).rejects.toThrow('abc123');
+    await expect(checkFrozen(folder, { sha: 'abc123', dirty: true })).rejects.toThrow('uncommitted');
+  });
+
+  test('refuses the same reader in two files', async () => {
+    await put('a copy.csv', await readFile(join(folder, 'a.csv'), 'utf8'));
+    await expect(freeze(folder, git)).rejects.toThrow('a.csv: reader r1 is also in a copy.csv');
+  });
+});
+
 describe('the form', () => {
   let html: string;
   let verses: [number, string, string][];
+  let study: { tasks: Record<string, number>; verses: typeof verses; header: string };
   beforeAll(async () => {
     html = await readerForm(manifest, sources);
-    verses = JSON.parse(/<script type="application\/json" id="verses">(.*?)<\/script>/s.exec(html)![1]!);
+    study = JSON.parse(/<script type="application\/json" id="study">(.*?)<\/script>/s.exec(html)![1]!);
+    verses = study.verses;
   });
 
   test('shows whole kurals in Tamil, without the damaged ones', () => {
@@ -98,8 +174,14 @@ describe('the form', () => {
     expect(html).toContain(`http-equiv="Content-Security-Policy" content="default-src 'none'`);
   });
 
-  test('has its place for the verses filled', async () => {
-    expect(await readFile(new URL('../reader-form.html', import.meta.url), 'utf8')).toContain('[/*verses*/]');
-    expect(html).not.toContain('/*verses*/');
+  test('asks for the number of answers that the scorer accepts', () => {
+    expect(study.tasks).toEqual({ memory: 3, shown: 8, absent: 3 });
+  });
+
+  test('keeps the text of the header page of Project Madurai', () => {
+    for (const part of ['K. Kalyanasundaram, Lausanne', 'http://www.projectmadurai.org/', 'provided this header page is kept intact.']) {
+      expect(study.header).toContain(part);
+    }
+    expect(study.header).not.toMatch(/<|அறத்துப்பால்/);
   });
 });

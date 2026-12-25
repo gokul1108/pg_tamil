@@ -21,7 +21,7 @@ import { renderRelease } from './gates.ts';
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const REPORTS_DIR = join(REPO_ROOT, 'benchmarks', 'thiruppugazh', 'reports');
 
-async function gitState(untracked: 'no' | 'all'): Promise<Environment['git']> {
+export async function gitState(untracked: 'no' | 'all'): Promise<Environment['git']> {
   const git = async (...args: string[]) => (await promisify(execFile)('git', ['-C', REPO_ROOT, ...args])).stdout.trim();
   return { sha: await git('rev-parse', 'HEAD'), dirty: await git('status', '--porcelain', `--untracked-files=${untracked}`) !== '' };
 }

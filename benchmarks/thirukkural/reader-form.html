@@ -28,6 +28,8 @@ button.main { color: #fff; background: #14594d; border-color: #14594d }
 button:disabled { opacity: .45; cursor: default }
 :focus-visible { outline: 3px solid #d59a3a; outline-offset: 2px }
 #step { min-height: 1.7em; margin-bottom: 12px; color: #5a6d65; font-size: .92rem }
+#header { white-space: pre-line; margin-top: 8px }
+summary { cursor: pointer }
 footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid #dfdccc; font-size: .85rem; color: #5a6d65 }
 </style>
 </head>
@@ -35,19 +37,17 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid #dfdccc; fon
 <main>
 <div id="step" role="status"></div>
 <div id="card"></div>
-<footer lang="en">Verses: திருக்குறள் from <span>Project Madurai (projectmadurai.org)</span>, prepared by K. Kalyanasundaram.</footer>
+<footer lang="en">Verses: திருக்குறள் from Project Madurai (projectmadurai.org), prepared by K. Kalyanasundaram.
+<details><summary>About this text</summary><div id="header"></div></details></footer>
 </main>
-<script type="application/json" id="verses">[/*verses*/]</script>
+<script type="application/json" id="study">{/*study*/}</script>
 <script>
 'use strict';
-const TASKS = [...Array(3).fill('memory'), ...Array(8).fill('shown'), ...Array(3).fill('absent')];
+const study = JSON.parse(document.getElementById('study').textContent);
+const TASKS = Object.entries(study.tasks).flatMap(([task, count]) => Array(count).fill(task));
+document.getElementById('header').textContent = study.header;
 const card = document.getElementById('card');
 const step = document.getElementById('step');
-const answers = [];
-let saved = false;
-
-// The page keeps nothing, so leaving it loses the answers.
-addEventListener('beforeunload', event => { if (answers.length && !saved) event.preventDefault(); });
 
 function random(below) {
   const limit = Math.floor(2 ** 32 / below) * below;
@@ -55,9 +55,23 @@ function random(below) {
   do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= limit);
   return n % below;
 }
-const reader = Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[random(31)]).join('');
-const verses = JSON.parse(document.getElementById('verses').textContent);
-const shown = TASKS.filter(t => t === 'shown').map(() => verses.splice(random(verses.length), 1)[0]);
+
+// The answers survive a reload, and go when the tab is closed. Some browsers allow no storage for a local file.
+const KEY = 'answers';
+const store = action => { try { return action(sessionStorage); } catch { return null; } };
+const verses = [...study.verses];
+const progress = store(s => JSON.parse(s.getItem(KEY))) ?? {
+  // It starts with a letter, so that no spreadsheet reads it as a number.
+  reader: 'r' + Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[random(31)]).join(''),
+  shown: Array.from({ length: study.tasks.shown }, () => verses.splice(random(verses.length), 1)[0]),
+  answers: [], at: -1, saved: false,
+};
+const { reader, shown, answers } = progress;
+function keep(changes) {
+  Object.assign(progress, changes);
+  store(s => s.setItem(KEY, JSON.stringify(progress)));
+}
+addEventListener('beforeunload', event => { if (answers.length && !progress.saved) event.preventDefault(); });
 
 function element(tag, properties = {}, ...children) {
   const node = Object.assign(document.createElement(tag), properties);
@@ -96,6 +110,8 @@ function start() {
       item('தனிப்பட்ட விவரங்களை எழுத வேண்டாம்.', 'Do not type anything personal.'),
       item('இந்தப் பக்கம் எதையும் அனுப்பாது. முடிவில் நீங்களே ஒரு கோப்பைச் சேமித்து, உங்களிடம் கேட்டவருக்குக் கொடுப்பீர்கள்.',
         'This page sends nothing. At the end you save a file and give it to the person who asked you.'),
+      item('பக்கத்தை மூடினால் பதில்கள் அழிந்துவிடும். முடிவில் கோப்பைச் சேமிக்கும் வரை திறந்தே வைத்திருங்கள்.',
+        'Closing the page deletes your answers. Keep it open until you have saved the file at the end.'),
       item('எப்போது வேண்டுமானாலும் நிறுத்தலாம். வெளியிடப்பட்ட பிறகு முழுவதுமாகத் திரும்பப் பெற முடியாது.',
         'You can stop at any time. After publication it cannot be taken back completely.')),
     element('label', { className: 'agree' }, agree, element('span', {},
@@ -107,6 +123,7 @@ function start() {
 const HOW = ['தமிழை ஆங்கில எழுத்துகளில், நீங்கள் வழக்கமாக எழுதும் விதத்தில்.', 'Tamil in English letters, the way you normally write it.'];
 
 function next(n) {
+  keep({ at: n });
   if (n === TASKS.length) return finish();
   step.textContent = `${n + 1} / ${TASKS.length}`;
   const task = TASKS[n];
@@ -131,14 +148,15 @@ function ask(n, number) {
     absent: ['திருக்குறளில் இல்லாத ஒன்றைத் தேடுங்கள்',
       'வேறு ஒரு தமிழ்ப் பாடல் அல்லது கவிதையிலிருந்து சில சொற்கள். ஒரு வரிக்கு மேல் வேண்டாம்.', 'A few words from another Tamil song or poem, not from திருக்குறள். No more than one line.'],
   }[task];
-  const form = element('form', { onsubmit: event => {
+  const complain = (field, message) => { field.setCustomValidity(message); field.reportValidity(); };
+  const form = element('form', { oninput: event => event.target.setCustomValidity(''), onsubmit: event => {
     event.preventDefault();
     const query = input.value.trim();
-    if (!query) return input.focus();
+    if (!/[\p{Script=Tamil}a-z]/iu.test(query)) return complain(input, 'சில சொற்களை எழுதுங்கள் · Type some words');
     // A row from memory needs a number in the end. A person can look it up from the note.
     const said = which ? which.input.value.trim() : '';
     const known = /^\d+$/.test(said) && Number(said) >= 1 && Number(said) <= 1330;
-    if (which && !said) return which.input.focus();
+    if (which && !said) return complain(which.input, 'எண் அல்லது முதல் சில சொற்கள் · Its number or first words');
     answers.push([task, known ? String(Number(said)) : number, known ? '' : said, query]);
     next(n + 1);
   } }, label, ...(which ? [which.label] : []), element('div', { className: 'buttons' },
@@ -159,17 +177,26 @@ function finish() {
   const save = () => {
     const link = element('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `reader-${reader}.csv` });
     link.click();
-    saved = true;
+    keep({ saved: true });
+  };
+  const done = element('p', { role: 'status' });
+  const copy = () => {
+    text.focus();
+    text.select();
+    // The newer clipboard API does not work in a local file.
+    const copied = document.execCommand('copy');
+    if (copied) keep({ saved: true });
+    done.textContent = copied ? 'நகலெடுக்கப்பட்டது · Copied' : 'நகலெடுக்க முடியவில்லை. உரையை நீங்களே நகலெடுங்கள் · Could not copy. Please copy the text yourself';
   };
   show('நன்றி!',
     ...both('கோப்பைச் சேமித்து, உங்களிடம் கேட்டவருக்கு அனுப்புங்கள். சேமிக்க முடியவில்லை என்றால், கீழே உள்ளதை நகலெடுத்து அனுப்பலாம்.',
       'Thank you! Save the file and send it to the person who asked you. If saving does not work, copy the text below and send that.'),
     element('div', { className: 'buttons' }, button('கோப்பைச் சேமி', 'Save the file', save, true),
-      button('அனைத்தையும் தேர்ந்தெடு', 'Select all', () => { text.focus(); text.select(); saved = true; })),
+      button('நகலெடு', 'Copy', copy)), done,
     element('label', {}, element('span', { lang: 'ta' }, 'இதுதான் வெளியிடப்படும்.'), ' ', element('span', { lang: 'en' }, 'This is what will be published.'), text)).focus();
 }
 
-start();
+if (progress.at < 0) start(); else next(progress.at);
 </script>
 </body>
 </html>

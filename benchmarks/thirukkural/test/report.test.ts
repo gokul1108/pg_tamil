@@ -84,3 +84,18 @@ test('the SQL example is shown but is no baseline', () => {
   expect(text).toContain('## The SQL example\n\nIt gave the same lines, kurals and scores as pg_tamil in the application for 3 of 4 queries.');
   expect(report).not.toContain('## The SQL example');
 });
+
+test('a query cannot change the report', () => {
+  const query = 'a | b ![x](https://example.org) <b> `c`';
+  const only = [set('tamil-line', [label('x1', { query, accept: [{ song_number: '1', line_no: 1, spans: [] }] })])];
+  const outcomes = only[0]!.labels.map(l => ({ label: l, ms: 1, result: { status: 'no_confident_match' as const, candidates: [], lines: [], songs: [] } }));
+  const row = renderKural(only, [{ system: 'D', outcomes }], {}).split('\n').find(l => l.startsWith('| x1'));
+  expect(row).toBe('| x1 | a \\| b \\!\\[x\\]\\(https\\:\\/\\/example\\.org\\) \\<b\\> \\`c\\` | 1 | no answer |');
+});
+
+test('says how an answer is judged when only whole kurals count', () => {
+  expect(report).toContain('For every other query it is the line itself.');
+  const whole = renderKural(sets.filter(s => s.category !== 'exact'), [run('D', [['1'], ['2'], ['3'], []])], {});
+  expect(whole).not.toContain('it is the line itself');
+  expect(whole).toContain('The right answer is the number of the kural, whichever part of it the query has.');
+});

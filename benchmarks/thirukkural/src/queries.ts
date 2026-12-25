@@ -32,7 +32,8 @@ export interface Sources {
   otherVerse: string[];
 }
 
-const source = (name: string) => readFile(new URL(`../source/${name}`, import.meta.url), 'utf8');
+/** A file of `source/`. */
+export const source = (name: string) => readFile(new URL(`../source/${name}`, import.meta.url), 'utf8');
 
 /** The verse lines of the Nālaṭiyār page. Lines with a character outside Tamil and simple punctuation are damaged or headings. */
 export function parseVerse(html: string): string[] {

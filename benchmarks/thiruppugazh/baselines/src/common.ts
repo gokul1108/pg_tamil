@@ -9,13 +9,25 @@ export const PAIRS = `(SELECT a.id, a.song_id, a.line_no, a.original_text || ' '
   FROM song_lines a JOIN song_lines b ON b.song_id=a.song_id AND b.line_no=a.line_no+1
   WHERE a.line_kind='lyric' AND b.line_kind='lyric')`;
 
+/**
+ * The best 100 lines, and the best 100 pairs that score higher than every single line of their song.
+ * `scored` finds all matches in LINES or PAIRS and gives `id` (of the song), `song_number`, `line_no` and `score`.
+ */
+export function best(scored: (source: string) => string) {
+  const first = (from: string) => `SELECT song_number, line_no, score FROM ${from} ORDER BY score DESC, id, line_no LIMIT 100`;
+  return {
+    lines: first(`(${scored(LINES)}) line`),
+    pairs: first(`(${scored(PAIRS)}) pair WHERE score > ALL (SELECT score FROM (${scored(LINES)}) line WHERE line.id=pair.id)`),
+  };
+}
+
 type Hit = SystemResult['lines'][number];
 interface Options { encode?: (q: string) => string; threshold?: number }
 
 /**
  * A baseline searches single lines with `lines`, and pairs of neighbouring lines with `pairs`, as pg_tamil
- * does (CR-19). Both take the query and the edition. A pair is reported by its first line. It answers only
- * for the song, and only when it fits better than any single line of that song.
+ * does (CR-19). Both take the query and the edition. A pair is reported by its first line and answers only
+ * for the song. `pairs` leaves out a pair that fits no better than some single line of its song.
  */
 export function system(name: string, db: pg.Pool, editionId: number, sql: { lines: string; pairs: string },
   { encode = q => q, threshold = 0 }: Options = {}): SearchSystem {

@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import pg from 'pg';
-import { importEdition } from '@pg-tamil/importer/source';
+import { importEdition, parseManifest } from '@pg-tamil/importer/source';
 import { testDatabase, migrate, withClient } from '@pg-tamil/sql/db';
+import { withEdition } from '../src/edition.ts';
 import { runA } from '../src/runA.ts';
 import { runB, describeRunB } from '../src/runB.ts';
 import { buildIndex, runC } from '../src/runC.ts';
@@ -72,6 +73,19 @@ test('a line found alone keeps its rank and stays the only support', async () =>
     expect(lines[0], system.name).toMatchObject({ song_number: '6', line_no: 1 });
     expect(songs[0], system.name).toMatchObject({ song_number: '6', supporting_lines: [1] });
   }
+});
+
+test('a pair needs to beat every line of its song, also one beyond the first 100 lines', async () => {
+  const sample = await parseManifest(dir);
+  const songs = [Array(100).fill('தமிழ்'), ['தமிழ்', 'முருகன்']].map((lines, i) => ({
+    ...sample.songs[0]!, song_number: String(i + 1), title: String(i + 1),
+    lines: lines.map((text: string, j: number) => ({ ...sample.songs[0]!.lines[0]!, kind: 'lyric' as const, line_no: j + 1, text })) }));
+  await withEdition({ ...sample, songs }, ['A', 'B', 'C'], async ({ systems }) => {
+    for (const system of systems) {
+      const found = (await system.search('தமிழ்')).songs.find(s => s.song_number === '2');
+      expect(found?.supporting_lines ?? [], system.name).not.toContain(2);
+    }
+  });
 });
 
 test('an isolated sample report is reproducible and refuses held-out labels', async () => {

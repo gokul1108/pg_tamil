@@ -1,7 +1,7 @@
 import { RULES_VERSION } from '@pg-tamil/wasm';
 import { safeId, withTransaction, type Pool } from '@pg-tamil/lib/db/client';
 import { ensureRulesVersion } from '@pg-tamil/lib/db/rules';
-import { rebuildTermStats } from '@pg-tamil/lib/db/stats';
+import { invalidateTermStats, writeTermStats } from '@pg-tamil/lib/db/stats';
 import { prepareSong, writeDerived } from '@pg-tamil/lib/db/write';
 import { parseManifest, writeSource, type EditionManifest, type ImportReport } from './import.ts';
 
@@ -21,8 +21,9 @@ export async function importEditionWithKeys(pool: Pool, edition: string | Editio
       if (!locked) throw new Error('RevisionConflict');
       await writeDerived(c, safeId(locked.id), prepared[index]!, locked.revision);
     }
+    await writeTermStats(c, RULES_VERSION, source.editionId);
     return source;
   });
-  await rebuildTermStats(pool, RULES_VERSION, report.editionId);
+  invalidateTermStats(report.editionId);
   return report;
 }

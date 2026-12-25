@@ -21,3 +21,14 @@ export async function openDatabase() {
     throw err;
   }
 }
+
+/** Makes every write to term_stats fail, as a full disk or a timeout would. */
+export async function blockTermStats(pool: pg.Pool) {
+  await pool.query(`CREATE FUNCTION no_statistics() RETURNS trigger LANGUAGE plpgsql
+    AS $$ BEGIN RAISE EXCEPTION 'no statistics'; END $$`);
+  await pool.query('CREATE TRIGGER no_statistics BEFORE INSERT ON term_stats EXECUTE FUNCTION no_statistics()');
+}
+
+export async function unblockTermStats(pool: pg.Pool) {
+  await pool.query('DROP FUNCTION IF EXISTS no_statistics CASCADE');
+}

@@ -928,10 +928,8 @@ Hit@1 for these spellings is a G4 criterion.
 - **`writeDerived(c, songId, prepared, revision)`.** It runs inside a transaction that already holds the song row lock.
   - It upserts `line_search` (`source_revision = revision`) and `song_search`.
   - It deletes derived rows of lines that no longer exist or are no longer lyric.
-- **`rebuildTermStats(pool, version, editionId)`.**
-  - In its own transaction, it recomputes `term_stats` and `corpus_stats`, and sets `rebuilt_at = now()`.
-  - After the commit, it calls `invalidateTermStats(editionId)`.
-  - It is called after every committed import, edit or backfill that touches the edition.
+- **`writeTermStats(c, version, editionId)`** (CR-18). Inside the caller's transaction, it recomputes `term_stats` and `corpus_stats`, and sets `rebuilt_at = now()`. An import or an edit calls it last, so the text, the keys and the statistics are saved together or not at all. The caller calls `invalidateTermStats(editionId)` after the commit.
+- **`rebuildTermStats(pool, version, editionId)`.** The same in a transaction of its own, followed by `invalidateTermStats(editionId)`. A backfill calls it at the end for every edition it touched, and running the backfill again repeats it.
 - **`loadTermStats(pool, version, editionId)` and `invalidateTermStats(editionId)`**, in `lib/db/stats.ts`.
   - `loadTermStats` returns the C10 `TermStats` JSON and caches it per `(version, editionId)` for at most 60 seconds.
   - `invalidateTermStats` clears that edition's entries in this process.
@@ -942,8 +940,8 @@ Hit@1 for these spellings is a G4 criterion.
 - **`importEditionWithKeys(pool, dir): Promise<ImportReport>`**, in `importer/src/importWithKeys.ts`. The importer CLI, T4.1a–c, T4.2b, G3 final and T4.4a use it. T0.3's `importEdition` stays source-only.
 - **Import protocol** of `importEditionWithKeys`:
   1. Parse the manifest, then call `prepareSong` for **every** song, all outside any transaction.
-  2. Open one transaction. Call `ensureRulesVersion`, then `writeSource` to insert the edition, songs and lines. For each song, take `SELECT … FOR UPDATE` on its row, then call `writeDerived`. Commit.
-  3. Call `rebuildTermStats`.
+  2. Open one transaction. Call `ensureRulesVersion`, then `writeSource` to insert the edition, songs and lines. For each song, take `SELECT … FOR UPDATE` on its row, then call `writeDerived`. Then call `writeTermStats`. Commit.
+  3. Call `invalidateTermStats`.
 
 - [ ] **Step 1: Write the failing tests.** Run them through PgBouncer on port 64317.
   - `import derives keys equal to fixture golden`.
@@ -971,7 +969,7 @@ Hit@1 for these spellings is a G4 criterion.
      - If `songs.revision ≠ expectedRevision`, throw `RevisionConflict`.
      - If the song's line texts changed since step 1, also throw `RevisionConflict`.
   3. Update the text, set `songs.revision = expectedRevision + 1`, and call `writeDerived` with the new revision. Every lyric line of the song, siblings included, gets the new `source_revision`.
-  4. After the commit, call `rebuildTermStats`.
+  4. Call `writeTermStats` in the same transaction. After the commit, call `invalidateTermStats`.
 
 - [ ] **Step 1: Write the failing tests:**
   - `editLine bumps revision and rebuilds line and song keys`;

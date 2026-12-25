@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { RULES_VERSION } from '../core.ts';
 import { safeId, withTransaction, type Pool, type PoolClient } from './client.ts';
-import { rebuildTermStats } from './stats.ts';
+import { invalidateTermStats, writeTermStats } from './stats.ts';
 import { prepareSong, writeDerived, type SongLine } from './write.ts';
 
 interface Snapshot {
@@ -50,8 +50,9 @@ export async function editLine(
     const next = expectedRevision + 1;
     await c.query('UPDATE songs SET revision=$1 WHERE id=$2', [next, songId]);
     await writeDerived(c, songId, prepared, next);
+    await writeTermStats(c, RULES_VERSION, editionId);
     return next;
   });
-  await rebuildTermStats(pool, RULES_VERSION, editionId);
+  invalidateTermStats(editionId);
   return { revision };
 }

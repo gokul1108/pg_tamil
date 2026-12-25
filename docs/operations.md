@@ -52,6 +52,26 @@ COMMIT;
 
 The server needs `pg_tamil--1.0.0.sql` in its extension directory. The Docker image has it. After `cargo pgrx install`, copy it from [crates/pg-tamil/sql](../crates/pg-tamil/sql).
 
+## Reader feedback and privacy
+
+The search app can store what people type. Settle these points before you open it to the public.
+
+| Where | What it holds |
+|---|---|
+| `search_feedback` | For each press of Correct or Wrong: the search text, the line, the answer and the time. The API also accepts a note of up to 1,000 characters. No name or address |
+| Access logs of your proxy or host | Usually the address of the visitor and the full search, because a search is a `GET` request with the text in the URL |
+
+- **Tell people.** The app says what the two buttons save. Add who runs the site, how long you keep it and how to reach you.
+- **Delete it on time.** Nothing expires by itself. Choose a period and run this every day as the database owner. The reader and writer roles cannot delete feedback.
+
+  ```sql
+  DELETE FROM search_feedback WHERE created_at < now() - interval '90 days';
+  ```
+
+  Backups keep deleted rows until they expire themselves.
+- **Shorten the logs.** Leave the query string out of them, or keep them only for a few days.
+- **Do not publish feedback.** People who press a button have not agreed to that. For queries that you may publish, use the [reader study](../benchmarks/thirukkural/README.md#ask-real-readers).
+
 ## What is tested
 
 `pnpm test:pgrx-upgrade` runs in CI on all three majors. It installs 1.0.0, stores keys in a generated column and an index, upgrades, and rolls back. It first checks native Rust against the hand-derived fixtures. At each step it then compares every parity fixture with native Rust, byte for byte, and checks fixed answers for the functions those fixtures do not cover. It also checks that an upgraded database has exactly the functions of a fresh install.

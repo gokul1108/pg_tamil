@@ -24,7 +24,7 @@ Issues are public. Leave out anything personal.
 | A spelling habit that applies to all Tamil text | A new **rule** | The project owner, with a Tamil reader |
 | A wrong result with no clear cause | With your permission, it can become a development test, so that a later change does not repeat it. It is never used for the final evaluation, because it is public | Two reviewers who do not see each other's answer |
 
-The Correct and Wrong buttons in the app only record an opinion for later review. They do not change the search.
+The Correct and Wrong buttons in the app save your search, the line and the time for later review. They do not change the search. Whoever runs the app decides how long to keep this ([notes for them](../operations.md#reader-feedback-and-privacy)).
 
 ## Why rules change slowly
 

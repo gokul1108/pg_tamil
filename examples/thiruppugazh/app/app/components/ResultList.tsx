@@ -28,6 +28,7 @@ export default function ResultList({ data, edition }: { data: SearchResponse; ed
     `/song/${encodeURIComponent(edition)}/${encodeURIComponent(song)}?lines=${lines.join(',')}`;
   if (data.status !== 'ok') return <p>No confident match</p>;
   return <>
+    {data.results.length > 0 && <small>Correct and Wrong save your search, the line and the time, so that a person can check the result.</small>}
     {data.results.map(line => <article key={line.line_id}>
       <a href={link(line.song_number, [line.line_no])}>Song {line.song_number} · Line {line.line_no}</a>
       <Highlight {...line} />

@@ -30,7 +30,7 @@ CI runs all of them on a pull request, except when only Markdown changed.
 
 ## Rules that are easy to miss
 
-- **What rules version 1 returns does not change.** People store and index its keys. A new spelling rule needs a new version ([why](docs/en/corrections.md#why-rules-change-slowly)).
+- **The keys of rules version 1 do not change.** People store and index them. A new spelling rule needs a new version ([why](docs/en/corrections.md#why-rules-change-slowly)). Ranking can still change until the first release, with a change request.
 - **Expected results are written by hand** from the rule in [specs/contracts.md](specs/contracts.md), never copied from the program.
 - **A change of behaviour needs a change request** in [specs/changes.md](specs/changes.md).
 - **Do not add song texts, dictionaries or people's searches** unless you may publish them. [Rights so far](docs/licences.md).

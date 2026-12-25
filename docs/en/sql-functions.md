@@ -4,7 +4,7 @@
 
 The `pg_tamil` extension for PostgreSQL 16, 17 and 18. To install it, see [Operations](../operations.md).
 
-- `version` is the rules version. The only one is `1`. What it returns never changes, so you can store and index the results.
+- `version` is the rules version. The only one is `1`. Its keys, letters and tokens never change, so you can store and index them. Scores can still change until the first release.
 - `profile` is always `'literature'`.
 - With a `NULL` argument, `tamil_tokenize` and `tamil_candidates` return no rows. The others return `NULL`.
 - The functions that take a `version` are `IMMUTABLE`, so they work in indexes and generated columns. `tamil_rank` is too. `tamil_letters` and `tamil_length` are `STABLE` and do not. All are `PARALLEL SAFE`.

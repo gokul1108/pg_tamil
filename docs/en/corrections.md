@@ -28,10 +28,10 @@ The Correct and Wrong buttons in the app save your search, the line and the time
 
 ## Why rules change slowly
 
-The rules in version 1 are frozen, because people store and index their results. A new rule therefore needs a new rules version, and:
+The spelling rules in version 1 are frozen, because people store and index their results. (How matches are ranked can still change until the first release.) A new rule therefore needs a new rules version, and:
 
 - examples from more than one song or work;
-- queries that must **not** match because of it, since a rule that finds more also confuses more. பள்ளி and பல்லி must stay apart;
+- queries that must **not** match because of it, since a rule that finds more also confuses more. For example, பல்லி may appear as a near match for பள்ளி, but a line with பள்ளி itself must come first;
 - expected results written by hand from the rule, not copied from the program;
 - a change request in [specs/changes.md](../../specs/changes.md).
 

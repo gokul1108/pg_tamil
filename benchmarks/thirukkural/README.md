@@ -53,14 +53,15 @@ Earlier reports:
 
 **Prepared, not started.** The figures above come from a script. This study asks people instead: 15 readers give about 200 searches.
 
-1. **First,** contact Project Madurai ([why](#sources)), because the form contains its verses. Let a Tamil reader check the wording of the form.
+1. **First,** ask Project Madurai for permission ([why](#sources)), because the form shows verses from its text. Let a Tamil reader check the wording of the form.
 2. **Make the form.** It is one HTML file that works offline on a phone or a computer:
 
    ```sh
    pnpm study:form --out tmp/reader-form.html
    ```
 
-3. **Send it to readers.** It takes about 10 minutes and asks for 14 searches:
+3. **From here until the score, do not change the search.**
+4. **Send the form to readers.** It takes about 10 minutes and asks for 14 searches:
 
    | Searches | What the reader does |
    |---:|---|
@@ -68,17 +69,28 @@ Earlier reports:
    | 8 | Reads a kural in Tamil script, hides it, and searches for it from memory |
    | 3 | Searches for a few words of another song or poem, which must not be found |
 
-   The form asks for consent to publish and never asks for a name. It sends nothing: the reader saves a file and gives it to you. It shows no kural in Latin letters, so please do not suggest a spelling either. For someone who does not read Tamil script, read the kural aloud.
-4. **Collect the files in one folder,** outside this repository. Where a reader wrote the first words of a kural in `note`, fill in its number in `kural`. Remove rows with anything personal. Remove a search for "another song" that does come from the Thirukkural. Change nothing else, and note what you removed.
-5. **Do not change the search** from the first answer until the score. Then score all files together, after the [development setup](../../README.md#development):
+   The form asks for consent to publish and never asks for a name. It sends nothing: the reader saves a file and gives it to you. Answers survive a reload but not closing the page. Each reader needs a new tab. The form shows no kural in Latin letters, so please do not suggest a spelling either. For someone who does not read Tamil script, read the kural aloud.
+5. **Collect the files in one folder,** outside this repository, and keep a copy of the originals. Then tidy them with a plain text editor. A spreadsheet can change dates and letters.
+   - Where a reader wrote the first words of a kural in `note`, fill in its number in `kural`.
+   - Remove rows with anything personal, and a search for "another song" that does come from the Thirukkural.
+   - Change nothing else. Write what you removed or changed, and why, in `removed.txt` in the same folder. If nothing, write `nothing`.
+6. **Freeze the answers.** This checks every row, then records the files and the version of the search:
 
    ```sh
-   pnpm study:score <folder> --out tmp/readers.md
+   pnpm study:freeze <folder>
    ```
 
-6. **Publish that first result, good or bad,** with the files. After that the searches may be used to improve pg_tamil, so a later claim needs new readers.
+   It prints a checksum. Publish that before you score, for example in a GitHub issue. Then anyone can check later that the answers were not changed to suit the result.
+7. **Score them once,** after the [development setup](../../README.md#development):
 
-The report shows pg_tamil next to the other ways of searching, every miss, and each reader. With 15 readers it gives a rough picture: one person's habits can move it by several points. It does not count towards gate G4, which needs searches that two people have checked.
+   ```sh
+   pnpm study:score <folder>
+   ```
+
+   It writes `report.md` into the folder. It refuses if an answer or the search has changed since the freeze, or if a report exists.
+8. **Publish that first result, good or bad,** with the files, `removed.txt` and `frozen.json`. After that the searches may be used to improve pg_tamil, so a later claim needs new readers.
+
+The report shows pg_tamil next to the other ways of searching, every miss, each reader, and how many searches used only part of a kural. With 15 readers it gives a rough picture: one person's habits can move it by several points. It does not count towards gate G4, which needs searches that two people have checked.
 
 ## What it does not show
 

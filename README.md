@@ -76,11 +76,11 @@ How often the right answer comes first, among the 1,330 kurals of the Thirukkura
 | Tanglish, the whole kural | 200 | 0% | 0% | 97.0% | **100%** |
 | Tanglish, the whole kural with two typing mistakes | 200 | 0% | 0% | 88.0% | **98.0%** |
 | *Wrong answers, when two kurals are mixed (lower is better)* | 200 | 0% | 0% | 43.5% | **0%** |
-| *Time per search, median / 95th percentile* | all | 9.0 / 9.6 ms | 3.6 / 4.0 ms | 6.3 / 8.9 ms | **6.0 / 15.0 ms** |
+| *Time per search, median / 95th percentile* | all | 9.4 / 10.2 ms | 3.8 / 4.4 ms | 7.1 / 10.6 ms | **6.4 / 15.4 ms** |
 
 - **A script made these queries.** Real readers spell in more ways, so expect lower figures from them.
 - The transliteration column is a simple letter-by-letter baseline written for this comparison. It is not another product. All three baselines also search the two lines of a kural joined together.
-- pg_tamil's figures are the same in the app and in [plain SQL](examples/sql/README.md).
+- [Plain SQL](examples/sql/README.md) gives the same answers and scores as the app. The times in the table are from the app.
 - One ranking rule was improved with earlier rounds of this benchmark. These queries are new, but the text is the same.
 - The times are from one laptop with a local database.
 

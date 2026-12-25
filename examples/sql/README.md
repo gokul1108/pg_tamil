@@ -12,6 +12,8 @@ psql -d yourdb -f examples/sql/search.sql
 
 This creates the table `lines`, two indexes, the materialized view `word_counts` and three functions. If you have a table already, copy the file and change the names.
 
+The functions stay tied to these tables, whatever `search_path` a session uses. So PostgreSQL will not let you drop the extension or a column they use before you drop the functions.
+
 ```sql
 INSERT INTO lines (passage_id, line_no, line) VALUES
   (1, 1, 'அகர முதல எழுத்தெல்லாம் ஆதி'),
@@ -20,7 +22,8 @@ INSERT INTO lines (passage_id, line_no, line) VALUES
 REFRESH MATERIALIZED VIEW word_counts;
 ```
 
-- A **passage** is a song, a poem, or any text whose lines follow each other. Number its lines 1, 2, 3 and so on. If your rows do not belong together, give each its own `passage_id`.
+- A **passage** is a song, a poem, or any text whose lines follow each other. Number its lines 1, 2, 3 and so on: search looks for a match across two lines only where the numbers follow each other, and slightly prefers line 1. If your rows do not belong together, give each its own `passage_id`.
+- `passage_id` can be any whole number between −9007199254740991 and 9007199254740991. The table refuses others, because the ranking cannot take them.
 - PostgreSQL fills `keys` itself and updates it when a line changes.
 - A line may have up to 4,096 bytes, which is about 1,300 Tamil characters.
 
@@ -56,12 +59,21 @@ New lines are found without it, but words are weighed by the old counts.
 
 ## Speed
 
-| Collection | Time per search |
-|---|---|
-| The Thirukkural, 2,660 lines | Half took under 7 ms, 95% under 21 ms |
-| 100,000 made-up lines | Half took 50 to 130 ms, 95% under 270 ms, depending on the kind of query |
+| Collection | Typical search | Slowest search |
+|---|---|---|
+| The Thirukkural, 2,660 lines | 7 ms | 95% took under 25 ms |
+| 100,000 made-up lines, all different | 50 to 220 ms | 0.3 seconds |
+| 100,000 made-up lines, only 10 different ones | 0.1 to 0.3 seconds | 1.3 seconds |
 
-Both are from one laptop with a local database, one search at a time. Exact text is found by reading every line, so the time grows with the collection. Larger ones have not been measured.
+The times are from one laptop with a local database, one search at a time. They depend on the kind of query: one Tamil word is fastest, and a whole line or two is slowest. Exact text is found by reading every line, so the time grows with the collection. **A line that repeats thousands of times makes search slow.** Larger collections have not been measured.
+
+To repeat the made-up cases, after the [development setup](../../README.md#development):
+
+```sh
+docker compose -f docker/compose.yml up -d --wait --build postgres-native
+export PG_TAMIL_PGRX_URL=postgres://pgtamil:pgtamil@localhost:54318/pgtamil # local throwaway credential
+pnpm bench:sql-scale
+```
 
 ## What the app does and this does not
 

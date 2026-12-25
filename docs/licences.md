@@ -13,12 +13,13 @@
 | Lyric text | Two real lines of one song, in the sample editions and quoted in tests and documents | The verse is centuries old. An edition's text, line breaks and corrections may still be protected | **Open: H0** |
 | Romanised Thirukkural | `benchmarks/thirukkural/source/romanised.tsv`, from another project | Apache-2.0. Credited in [NOTICE](../NOTICE) | Settled |
 | Two Project Madurai pages | Thirukkural and Nālaṭiyār, unchanged, for the [Thirukkural benchmark](../benchmarks/thirukkural/README.md#sources) | May be distributed with header and credits intact. Project Madurai also asks to be contacted before online distribution | **Open:** the owner contacts Project Madurai |
+| The form of the [reader study](../benchmarks/thirukkural/README.md#ask-real-readers) | Not included. The command that makes it copies 1,291 kurals and the text of the header page, without the logo | An extract is not the unchanged file, so it needs their permission | **Open:** do not send the form before Project Madurai agrees |
 | The full song corpus | Not included. Local tests used a private copy | Not settled. Do not publish it, its search keys or its queries | **Open: H0** |
 | Commentary | None. The database has a table for it, which search never reads and the reader role cannot read | Needs its own permission for each author | Nothing to settle yet |
 | Dictionaries | None | Check the terms before adding one | Nothing to settle yet |
 | Labels and reader spellings | None. The submission form is empty. The [reader study](../benchmarks/thirukkural/README.md#ask-real-readers) asks for agreement first | Readers must agree to publication before their spellings are committed | **Open: Q.1** |
 | Search feedback of a running app | None. It stays in the operator's database | Not for publication ([privacy notes](operations.md#reader-feedback-and-privacy)) | Settled |
-| Benchmark reports | Totals and timings. One names the generated query `chinthur`. No lyric lines | Apache-2.0 | Settled |
+| Benchmark reports | Totals and timings. One names the generated query `chinthur`. The Thirukkural reports list the queries that failed, among them single lines of that text. No line of the private song corpus | Apache-2.0. For the quoted lines, see the row on Project Madurai | Settled, except for the Project Madurai row |
 | Font | Noto Sans Tamil, bundled into the app at build time from its npm package | SIL OFL 1.1. Keep its licence with any copy of the built app | Settled for source |
 
 Every edition has a `licence_terms` field, and the importer stores it with the songs. The sample says that it is a test fixture.

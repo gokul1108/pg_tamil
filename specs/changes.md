@@ -452,3 +452,14 @@ The owner merged `phase6/native-extension` into `main` ([PR #1](https://github.c
 - **Experimental JSON.** The guides now say that the JSON of `tamil_plan_query` and `tamil_rank` can change before the first release. Whether its song fields and byte positions become permanent is still for the owner to decide.
 - **Reader study.** A form with consent, a scorer and a procedure are ready. No answers have been collected. The study does not replace Q.1 or G4.
 - **Feedback.** The search page says what the two buttons save. The operations guide covers retention and access logs.
+
+**Review of CR-17 to CR-19 and this update.** GPT 6.3 Astra (high) reviewed the branch once, on 25 December 2026, and asked for changes: eight important and four minor. There was no second round. Eleven are fixed, each with a test where a test can show it.
+
+- *Ranking fixtures.* `rank-017`, `rank-021` and `rank-035` still used song counts that CR-17 no longer calls common. They have new counts, weights and calculations, with the same expected answers. A new test derives every weight in the fixtures from a song count. It also found `rank-050`, whose plan did not have the 100 songs that its note names.
+- *SQL example.* A passage number above 2^53 - 1 made unrelated searches fail, so the table refuses it. A temporary table of the same name, or another `search_path`, changed the result. The functions are now tied to their tables when they are created.
+- *Reader study.* The scorer refuses copies of a file, impossible dates, too many answers, and queries without a word, and it names the file and row. `study:freeze` records the answers and the commit before `study:score` runs once. The form keeps the answers over a reload, says that closing the page deletes them, and carries the text of Project Madurai's header page. Sending it still needs their permission.
+- *Baselines.* A pair of lines could win over an equally good single line that was not among the first 100. The comparison now covers every line of the song.
+- *Claims.* The README said that times are the same in SQL and in the app. Only answers and scores are. `pnpm bench:sql-scale` repeats the times for 100,000 lines. The rights audit said that no report quotes a line of verse.
+- *Text from readers.* A security check of the commit found that a query could add Markdown to the report. It is now escaped. Astra reported the same.
+
+**Not changed.** Astra saw `பள்ளி` find `பல்லி` in an edition of four songs and called it a regression of CR-17. The same search gives the same near match with 30 or 300 songs, and did so before CR-17: a line with the word itself comes first, and otherwise the near match is shown. CR-17 only made small editions behave like large ones. The guide said that the two words must stay apart, which was wrong, and now says what happens.

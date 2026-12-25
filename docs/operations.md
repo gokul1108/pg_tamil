@@ -23,7 +23,7 @@ The extension has SQL objects in each database and one library file (`pg_tamil.s
 2. In each database that has the extension, run `ALTER EXTENSION pg_tamil UPDATE;`. The new library also works with the SQL objects of the old version, so there is no hurry.
 3. Replace the open connections. A session keeps the library it has loaded until it ends. With PgBouncer, run `RECONNECT;` on its admin console, because the connections it holds to the server outlive those of the clients. Restarting PostgreSQL also does it.
 
-An upgrade never changes what a released rules version returns for keys, plans and ranking, so stored keys, generated columns and indexes stay valid and need no rebuild. Version 1.0.1 changes no SQL object. It exists to prove this path.
+From the first release on, an upgrade never changes what a rules version returns for keys, plans and ranking, so stored keys, generated columns and indexes stay valid and need no rebuild. Version 1.0.1 changes no SQL object. It exists to prove this path.
 
 ## Roll back
 
@@ -48,7 +48,7 @@ COMMIT;
 -- Then repeat your own GRANT and REVOKE statements.
 ```
 
-`DROP EXTENSION` stops with an error if a generated column, index or view uses one of the functions. Drop those objects first and create them again afterwards. **Do not use `CASCADE`** to get past the error: it deletes the generated columns and indexes without asking.
+`DROP EXTENSION` stops with an error if a generated column, index, view or SQL function such as those in [examples/sql](../examples/sql/README.md) uses one of its functions. Drop those objects first and create them again afterwards. **Do not use `CASCADE`** to get past the error: it deletes the generated columns and indexes without asking.
 
 The server needs `pg_tamil--1.0.0.sql` in its extension directory. The Docker image has it. After `cargo pgrx install`, copy it from [crates/pg-tamil/sql](../crates/pg-tamil/sql).
 

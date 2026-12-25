@@ -42,7 +42,7 @@ Design rationale: [`../pg_tamil-architecture-plan.md`](../pg_tamil-architecture-
 | Fuzzy minimum | `fuzzy_enabled` is false when the query has fewer than 3 Latin letters **and** fewer than 2 Tamil letters. Both are counted over the searchable tokens only (`plan.tokens`, C8), with Latin letters per C4 and Tamil letters per C3. Then Branch C and the skeleton patterns of Branch D are not run |
 | Score scale | `0..=10000` |
 | Acceptance threshold | 5000. When the literal `roman_skeleton` is shorter than 6 characters, 6500 |
-| Ubiquitous term | A term in more than 20% of songs, tested as `5 * df > N` |
+| Ubiquitous term | A term in at least 5 songs and in more than 20% of them, tested as `df >= 5 && 5 * df > N` (CR-17) |
 
 ## C2. Search normalization, version 1
 
@@ -486,7 +486,7 @@ impl TermStats {
     pub fn new(song_count: u32, terms: Vec<(String, u32)>) -> Result<Self, AnalysisError>;
     pub fn song_count(&self) -> u32;
     pub fn idf_bp(&self, token_skeleton: &str) -> u16;
-    pub fn df_ratio_ubiquitous(&self, token_skeleton: &str) -> bool; // 5*df > N; always false when N = 0
+    pub fn df_ratio_ubiquitous(&self, token_skeleton: &str) -> bool; // df >= 5 && 5*df > N
 }
 pub struct ByteSpan { pub start: usize, pub end: usize }        // native JSON {"start","end","unit":"byte"}
 pub enum Branch { A, B, C, D, E }                               // JSON "a".."e"
@@ -522,7 +522,7 @@ pub fn rank(plan: &QueryPlan, candidates: &[Candidate]) -> Ranking;   // all sta
 - The WASM adapter may prepare an immutable snapshot with `prepareTermStats(stats)` (C12 result envelope). Reuse is by snapshot identity only. The full snapshot loader shares a pending read per edition and rules version for up to 60 seconds. Live search instead plans once with empty statistics, starts candidate retrieval, and concurrently selects N and original terms for the literal fragment skeletons in a single indexed snapshot. Replan with these terms before ranking. This preserves maximum df across collisions. A rebuild invalidates that edition. Mutable inputs to `planQuery` remain uncached.
 - `new` normalizes each term (C2) and computes its skeleton as `roman_skeleton(roman_key(term))`. It returns `StatsInvalid` when any df is 0 or exceeds N.
 - `idf_bp(skel) = 10000 * (N - df) / N`, where df is the **largest** df among terms whose skeleton equals `skel`.
-- When no term matches, or N = 0, `idf_bp` is 10000.
+- When no term matches, or N < 5, `idf_bp` is 10000. Fewer than 5 songs say nothing about how common a term is (CR-17).
 - Native JSON: `{"song_count": 5, "terms": [["பெருமாளே", 5], ...]}`.
 
 **Letter alignment.** An occurrence `[a, b)` in a text is letter-aligned when all three hold:
@@ -574,7 +574,7 @@ Approximate evidence is these, in declaration order:
 - `OrderedTerms`, if `n >= 2` and `ord = 10000`;
 - `RomanSkeleton`, always;
 - `TokenCoverage`, always;
-- `RareTerm`, if `plan.stats_song_count > 0` and some matched token has `w >= 9000`.
+- `RareTerm`, if `plan.stats_song_count >= 5` and some matched token has `w >= 9000`.
 
 **Approximate display spans.**
 

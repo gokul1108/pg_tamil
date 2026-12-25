@@ -852,7 +852,7 @@ pub(crate) fn score<'a>(
         evidence.push(Evidence::OrderedTerms);
     }
     evidence.extend([Evidence::RomanSkeleton, Evidence::TokenCoverage]);
-    if plan.stats_song_count > 0 && rare {
+    if plan.stats_song_count >= crate::stats::MIN_COMMON_SONGS && rare {
         evidence.push(Evidence::RareTerm);
     }
     Some(Approx {

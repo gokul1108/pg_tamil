@@ -12,6 +12,10 @@ use crate::{roman_key, roman_skeleton};
 /// The idf of a term absent from the statistics, or of any term when N = 0.
 const IDF_MAX_BP: u64 = 10_000;
 
+/// A share of fewer songs than this says nothing about how common a term is
+/// (C1). With 1 to 4 songs every term would be in more than 20% of them.
+pub(crate) const MIN_COMMON_SONGS: u32 = 5;
+
 /// Song-level document frequencies keyed by term skeleton (C10).
 ///
 /// Holds N (the song count), the `(term, df)` pairs as given (for the native
@@ -76,25 +80,24 @@ impl TermStats {
     }
 
     /// `10000 * (N - df) / N`, truncated, where df is the largest df among
-    /// terms with this skeleton. 10000 when no term matches or N = 0.
+    /// terms with this skeleton. 10000 when no term matches or N < 5.
     pub fn idf_bp(&self, token_skeleton: &str) -> u16 {
         let n = u64::from(self.song_count);
         let bp = match self.df(token_skeleton) {
-            Some(df) if n > 0 => IDF_MAX_BP * n.saturating_sub(df) / n,
+            Some(df) if self.song_count >= MIN_COMMON_SONGS => {
+                IDF_MAX_BP * n.saturating_sub(df) / n
+            }
             _ => IDF_MAX_BP,
         };
         // bp <= 10000 because df >= 0; the fallback is unreachable.
         u16::try_from(bp).unwrap_or(u16::MAX)
     }
 
-    /// Whether the skeleton's term is in more than 20% of songs: `5 * df > N`.
-    /// Always false when N = 0 or no term matches.
+    /// Whether the skeleton's term is common: in at least 5 songs and in more
+    /// than 20% of them (`5 * df > N`). Always false when no term matches.
     pub fn df_ratio_ubiquitous(&self, token_skeleton: &str) -> bool {
-        let n = u64::from(self.song_count);
-        match self.df(token_skeleton) {
-            Some(df) if n > 0 => 5 * df > n,
-            _ => false,
-        }
+        self.df(token_skeleton)
+            .is_some_and(|df| df >= u64::from(MIN_COMMON_SONGS) && 5 * df > self.song_count.into())
     }
 
     fn df(&self, token_skeleton: &str) -> Option<u64> {

@@ -712,3 +712,49 @@ fn an_approximate_crossing_needs_ascii_skeletons() {
     }
     assert!(rank(&plan, &lines).songs.is_empty());
 }
+
+/// One song of `n` holds the opening line, and every song has `common`.
+fn small_edition(query: &str, n: u32, candidate: usize) -> Ranking {
+    let case = input(candidate);
+    let mut terms: Vec<(String, u32)> = ["முத்தைத்தரு", "பத்தித்", "திருநகை"]
+        .map(|t| (t.to_owned(), 1))
+        .into();
+    terms.push(("பெருமாளே".to_owned(), n));
+    let stats = TermStats::new(n, terms).unwrap();
+    let plan = plan_query(query, RulesVersion::V1, &stats).unwrap();
+    rank(&plan, &case.candidates)
+}
+#[test]
+fn a_line_is_found_in_an_edition_of_any_size() {
+    // CR-17. With 1 to 4 songs every word was in more than 20% of them.
+    for n in 1..=30 {
+        let exact = small_edition("முத்தைத்தரு பத்தித் திருநகை", n, 7);
+        assert_eq!(exact.results[0].score, 9999, "exact, N = {n}");
+        let word = small_edition("திருநகை", n, 7);
+        assert_eq!(word.results[0].score, 9999, "one word, N = {n}");
+        let latin = small_edition("muthai tharu pathi", n, 7);
+        assert_eq!(latin.results[0].score, 6873, "Latin, N = {n}");
+    }
+}
+#[test]
+fn a_word_in_every_song_abstains_from_five_songs() {
+    let case = input(16);
+    let word = case.plan.original.as_str();
+    for (n, status) in [
+        (4, RankStatus::Ok),
+        (5, RankStatus::NoConfidentMatch),
+        (30, RankStatus::NoConfidentMatch),
+    ] {
+        assert_eq!(small_edition(word, n, 16).status, status, "N = {n}");
+    }
+}
+#[test]
+fn rare_term_needs_five_songs() {
+    // An unseen word weighs 10000 at any size. Only 5 songs or more make it rare.
+    for (n, rare) in [(1, false), (4, false), (5, true)] {
+        let stats = TermStats::new(n, vec![]).unwrap();
+        let plan = plan_query("muthai tharu pathi", RulesVersion::V1, &stats).unwrap();
+        let r = rank(&plan, &input(7).candidates);
+        assert_eq!(r.results[0].evidence.contains(&RareTerm), rare, "N = {n}");
+    }
+}

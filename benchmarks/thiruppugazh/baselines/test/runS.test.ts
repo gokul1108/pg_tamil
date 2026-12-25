@@ -82,6 +82,37 @@ describe.skipIf(!server)('examples/sql/search.sql', () => {
     }
   });
 
+  test('refuses passage numbers that the ranking cannot take, before they break a search', async () => {
+    const add = (passage: string) =>
+      pool.query("INSERT INTO lines (passage_id, line_no, line) VALUES ($1, 1, 'முருகன்')", [passage]);
+    try {
+      for (const passage of ['9007199254740992', '-9007199254740992']) {
+        await expect(add(passage), passage).rejects.toThrow(/violates check constraint/);
+      }
+      await add('9007199254740991');
+      expect((await sql.search('முருகன்')).status).toBe('ok');
+    } finally {
+      await pool.query('DELETE FROM lines WHERE passage_id >= 900');
+    }
+  });
+
+  test('always searches its own table, whatever the session sets', async () => {
+    const c = await pool.connect();
+    const found = async () => (await c.query("SELECT line_no FROM public.search_lines('muthai tharu pathi')")).rows;
+    try {
+      await c.query('BEGIN');
+      await c.query('CREATE TEMP TABLE lines (LIKE public.lines INCLUDING ALL)');
+      await c.query('CREATE TEMP TABLE word_counts AS SELECT * FROM public.word_counts LIMIT 0');
+      expect(await found(), 'temporary tables of the same name').toEqual([{ line_no: 1 }]);
+      await c.query('SET LOCAL search_path = pg_catalog');
+      expect(await found(), 'another search_path').toEqual([{ line_no: 1 }]);
+      expect((await c.query("SELECT line_nos FROM public.search_passages('முத்தை சரவண')")).rows).toEqual([{ line_nos: [1, 2] }]);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+  });
+
   test('answers every fixture query like the application', async () => {
     const files = ['search/plan-table.jsonl', 'queries/v1.jsonl'];
     const rows = await Promise.all(files.map(async f => (await readFile(fixture(f), 'utf8')).trim().split('\n')));

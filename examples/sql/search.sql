@@ -12,7 +12,10 @@ CREATE TABLE lines (
   line_no    integer NOT NULL,
   line       text NOT NULL,
   keys       jsonb NOT NULL GENERATED ALWAYS AS (tamil_search_keys(line, 'literature', 1)) STORED,
-  UNIQUE (passage_id, line_no)
+  UNIQUE (passage_id, line_no),
+  -- tamil_rank reads JSON, which holds whole numbers exactly up to 2^53 - 1.
+  CHECK (id BETWEEN -9007199254740991 AND 9007199254740991),
+  CHECK (passage_id BETWEEN -9007199254740991 AND 9007199254740991)
 );
 CREATE INDEX lines_letters ON lines USING gin ((keys ->> 'compact_ascii') gin_trgm_ops);
 CREATE INDEX lines_sound ON lines USING gist ((keys ->> 'roman_skeleton') gist_trgm_ops (siglen = 64));
@@ -32,8 +35,10 @@ CREATE UNIQUE INDEX word_counts_word ON word_counts (word);
 CREATE INDEX word_counts_skeleton ON word_counts (skeleton);
 
 -- The search itself. It collects lines in four ways and lets tamil_rank check and score them.
+-- BEGIN ATOMIC ties the functions to the tables above, whatever search_path a session has.
 CREATE FUNCTION search_ranking(query text) RETURNS jsonb
-LANGUAGE sql STABLE PARALLEL SAFE AS $$
+LANGUAGE sql STABLE PARALLEL SAFE
+BEGIN ATOMIC
   WITH draft AS MATERIALIZED (    -- the ways to read the query
     SELECT tamil_plan_query(query, 1, '{"song_count": 0, "terms": []}') AS plan
   ), stats AS (                   -- how common its words are
@@ -106,25 +111,27 @@ LANGUAGE sql STABLE PARALLEL SAFE AS $$
       ) ORDER BY f.branch, f.distance, CASE f.branch WHEN 'a' THEN l.passage_id WHEN 'd' THEN l.passage_id END,
                  CASE f.branch WHEN 'a' THEN l.line_no WHEN 'd' THEN l.line_no END, l.id)
       FROM found f JOIN lines l USING (id)
-    ), '[]'))
-$$;
+    ), '[]'));
+END;
 
 -- The matching lines, best first.
 CREATE FUNCTION search_lines(query text)
 RETURNS TABLE (id bigint, passage_id bigint, line_no integer, line text, score integer)
-LANGUAGE sql STABLE PARALLEL SAFE AS $$
+LANGUAGE sql STABLE PARALLEL SAFE
+BEGIN ATOMIC
   SELECT l.id, l.passage_id, l.line_no, l.line, (r ->> 'score')::int
   FROM jsonb_array_elements(search_ranking(query) -> 'results') WITH ORDINALITY AS u(r, place)
   JOIN lines l ON l.id = (r ->> 'line_id')::bigint
-  ORDER BY place
-$$;
+  ORDER BY place;
+END;
 
 -- The matching passages, best first. This also finds a query that runs over two lines.
 CREATE FUNCTION search_passages(query text)
 RETURNS TABLE (passage_id bigint, line_nos integer[], score integer)
-LANGUAGE sql STABLE PARALLEL SAFE AS $$
+LANGUAGE sql STABLE PARALLEL SAFE
+BEGIN ATOMIC
   SELECT (s ->> 'song_id')::bigint, ARRAY(SELECT jsonb_array_elements_text(s -> 'supporting_line_nos')::int),
          (s ->> 'score')::int
   FROM jsonb_array_elements(search_ranking(query) -> 'songs') WITH ORDINALITY AS u(s, place)
-  ORDER BY place
-$$;
+  ORDER BY place;
+END;

@@ -13,6 +13,8 @@ The command accepts only approved development labels with two votes. It validate
 - B uses PostgreSQL's simple text search configuration and includes tokenization details for misses.
 - C uses independent letter transliteration and trigram word distance. It retains up to 100 candidates and accepts similarities of at least 0.50. This cutoff is a local benchmark choice.
 
+All three also search pairs of neighbouring lines, as pg_tamil does. A pair counts for the song, not for a line.
+
 Run `pnpm --filter @pg-tamil/baselines test` for a disposable fixture check. The formal G0 report still requires the permitted 20-song pilot, 50 pilot labels and a repeat run from a fresh database.
 
 ## Comparison with pg_tamil

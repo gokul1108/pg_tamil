@@ -46,6 +46,34 @@ test('C uses its own romanization and keeps candidates below threshold', async (
   expect(noise.status).toBe('no_confident_match');
 });
 
+const systems = () => [runA(pool, id), runB(pool, id), runC(pool, id)];
+test('every baseline finds a passage that runs over two lines', async () => {
+  for (const system of systems()) {
+    const { status, lines, songs } = await system.search('முத்தைத்தரு பத்தித் திருநகை அத்திக்கிறை சத்திச் சரவண');
+    expect(status, system.name).toBe('ok');
+    expect(songs[0], system.name).toMatchObject({ song_number: '6', supporting_lines: [1, 2] });
+    // No single line holds the passage. Run C may still accept a line that is similar enough.
+    if (system.name !== 'C') expect(lines, system.name).toEqual([]);
+  }
+});
+test('two lines make a passage only when they are neighbours of the same song', async () => {
+  const none = async (system: ReturnType<typeof runA>, query: string) =>
+    expect((await system.search(query)).status, `${system.name}: ${query}`).toBe('no_confident_match');
+  for (const system of [runA(pool, id), runB(pool, id)]) {
+    await none(system, 'முத்தைத்தரு பத்தித் திருநகை பெருமாளே'); // lines 1 and 3
+    await none(system, 'திருப்புகழ் மாதிரி முருகன் temple வழிபாடு'); // a heading and a line
+  }
+  // The end of S2 and the start of S3. Run B ignores the order of words, so it finds them inside S3.
+  await none(runA(pool, id), 'பெருமாளே பல்லி சுவரில் ஓடியது');
+});
+test('a line found alone keeps its rank and stays the only support', async () => {
+  for (const system of systems()) {
+    const { lines, songs } = await system.search('பத்தித் திருநகை');
+    expect(lines[0], system.name).toMatchObject({ song_number: '6', line_no: 1 });
+    expect(songs[0], system.name).toMatchObject({ song_number: '6', supporting_lines: [1] });
+  }
+});
+
 test('an isolated sample report is reproducible and refuses held-out labels', async () => {
   const { baselineReport } = await import('../src/cli.ts');
   const label = {

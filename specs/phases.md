@@ -391,6 +391,7 @@ test('loadLabels refuses test split without recorded authorization', ...);
 - **Run C.**
   - A naive per-letter transliteration is stored in table `baseline_c(line_id, roman)`, with a `gist_trgm_ops` index, and ranked by `$1 <<-> roman`.
   - It is implemented independently and must not import the core.
+- **Two lines (CR-19).** Each run also searches every pair of neighbouring lyric lines, joined with a space, in the same way. A pair answers only for its song, with both lines as support, and only when it scores higher than every single line of that song. Line results and candidates do not change.
 - **CLI:** `pnpm bench:baselines --edition <dir> --labels <file> --out <md>`.
 
 - [ ] **Step 1: Write the failing tests** against the sample edition:

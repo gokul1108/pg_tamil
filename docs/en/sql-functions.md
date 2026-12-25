@@ -107,7 +107,9 @@ The function looks at one line alone. It does not know how common a word is in y
 ### `tamil_plan_query(query text, version integer, stats jsonb) → jsonb`
 ### `tamil_rank(plan jsonb, candidates jsonb) → jsonb`
 
-The two steps of the search engine, for people who build their own retrieval. Their JSON is the native JSON of the [contracts](../../specs/contracts.md) (C8, C10, and the examples in C18). Positions in it are bytes, counted from 0.
+The two steps of the search engine, for people who build their own retrieval. [This complete search](../../examples/sql/README.md) uses both, so start from it.
+
+**Their JSON is experimental.** Its fields can still change before the first release. The format is the native JSON of the [contracts](../../specs/contracts.md) (C8, C10, and the examples in C18). Positions in it are bytes, counted from 0.
 
 - `stats` is `{"song_count": N, "terms": [["word", songs with it], …]}`. Without statistics use `{"song_count": 0, "terms": []}`. A word may have up to 512 bytes.
 - `tamil_rank` takes up to 2,500 candidates. A `jsonb` argument may hold up to 64 MiB.

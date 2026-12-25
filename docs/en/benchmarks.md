@@ -31,6 +31,9 @@ Search quality is measured on a licensed edition and on queries that people revi
 | C | A separate letter-by-letter transliteration with trigram matching. It does not use pg_tamil |
 | D | pg_tamil in the application |
 | E | pg_tamil with planning and ranking in the database. The application still runs the search queries |
+| S | [Search in plain SQL](../../examples/sql/README.md), with the extension and no application. Only in the Thirukkural benchmark |
+
+A, B and C also search each pair of neighbouring lines joined together, so a query that runs over two lines is a fair test for them.
 
 ```sh
 pnpm labels:validate <labels.jsonl> --edition <edition>

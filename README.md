@@ -14,7 +14,7 @@ It was built for lines of verse and is tested on songs and the Thirukkural. The 
 
 **Guides:** [English](docs/en/README.md) · [தமிழ்](docs/ta/README.md) (draft)
 
-**On this page:** [Quick start](#quick-start) · [Status](#status) · [Comparison](#comparison) · [Install the extension](#postgresql-extension) · [Search in SQL](#search-in-sql) · [Hybrid search](#hybrid-search) · [Development](#development)
+**On this page:** [Quick start](#quick-start) · [Status](#status) · [Comparison](#comparison) · [Install the extension](#postgresql-extension) · [Search in SQL](#search-in-sql) · [Hybrid search](#hybrid-search) · [Development](#development) · [Contribute](CONTRIBUTING.md)
 
 ## Quick start
 
@@ -36,7 +36,7 @@ example are public, so use it only on your own machine.
 | Needs | A PostgreSQL 16, 17 or 18 server you can install files on | Node.js 24 and PostgreSQL 17 with `pg_trgm`, `btree_gin` and `btree_gist` |
 | Managed PostgreSQL | No, unless your provider installs it | Yes, by design. Not yet checked on a live Neon database |
 
-Both are built from the same Rust code, and CI checks that they give the same results.
+Both are built from the same Rust code. CI checks that they build the same search keys and rank the same lines in the same way. The app fetches those lines with its own SQL. With the extension, you fetch them yourself, for example with [this complete search](examples/sql/README.md).
 
 ## Status
 
@@ -46,12 +46,13 @@ No version has been released yet. Build it from source.
 |---|---|
 | Tamil letters, length, normalization and tokens | ✅ Works |
 | Search by exact Tamil, Tanglish, joined or split words, and small typing mistakes | ✅ Works |
-| Search across two neighbouring lines | ✅ Works in the application |
+| Search across two neighbouring lines | ✅ Works |
+| Complete search in plain SQL, without the app | ✅ Works, [with a few limits](examples/sql/README.md#what-the-app-does-and-this-does-not) |
 | Explanation and highlighting of each match | ✅ Works |
 | Extension for PostgreSQL 16, 17 and 18, with a tested upgrade | ✅ Works |
 | Search app with an API, feedback and reviewed spellings (aliases) | ✅ Works |
 | Benchmark on the Thirukkural | ✅ Works, with queries made by a script |
-| Benchmark with queries from real readers | 🟨 The tools are ready. The queries are not collected |
+| Benchmark with queries from real readers | 🟨 [The form and the scoring are ready](benchmarks/thirukkural/README.md#ask-real-readers). The queries are not collected |
 | Neon | 🟨 Tested on a local stand-in only |
 | Tamil guide | 🟨 Draft. A Tamil reader has to check it |
 | Search playground in the browser | ⬜ Planned. Until then, use the [quick start](#quick-start) |
@@ -72,13 +73,14 @@ How often the right answer comes first, among the 1,330 kurals of the Thirukkura
 | Tanglish, one full line | 400 | 0% | 0% | 92.5% | **99.8%** |
 | Tanglish, the first two words | 200 | 0% | 0% | 92.0% | **99.5%** |
 | Tanglish, a line with one typing mistake | 200 | 0% | 0% | 83.0% | **95.0%** |
-| Tanglish, the whole kural | 200 | 0% | 0% | 51.5% | **100%** |
-| Tanglish, the whole kural with two typing mistakes | 200 | 0% | 0% | 29.5% | **98.0%** |
-| *Wrong answers, when two kurals are mixed (lower is better)* | 200 | 0% | 0% | 41.0% | **0%** |
-| *Time per search, median / 95th percentile* | all | 7.9 / 8.3 ms | 2.9 / 3.1 ms | 3.5 / 4.9 ms | **6.2 / 15.4 ms** |
+| Tanglish, the whole kural | 200 | 0% | 0% | 97.0% | **100%** |
+| Tanglish, the whole kural with two typing mistakes | 200 | 0% | 0% | 88.0% | **98.0%** |
+| *Wrong answers, when two kurals are mixed (lower is better)* | 200 | 0% | 0% | 43.5% | **0%** |
+| *Time per search, median / 95th percentile* | all | 9.0 / 9.6 ms | 3.6 / 4.0 ms | 6.3 / 8.9 ms | **6.0 / 15.0 ms** |
 
 - **A script made these queries.** Real readers spell in more ways, so expect lower figures from them.
-- The transliteration column is a simple letter-by-letter baseline written for this comparison. It is not another product.
+- The transliteration column is a simple letter-by-letter baseline written for this comparison. It is not another product. All three baselines also search the two lines of a kural joined together.
+- pg_tamil's figures are the same in the app and in [plain SQL](examples/sql/README.md).
 - One ranking rule was improved with earlier rounds of this benchmark. These queries are new, but the text is the same.
 - The times are from one laptop with a local database.
 
@@ -89,7 +91,7 @@ export DATABASE_URL=postgres://pgtamil:pgtamil@localhost:54317/pgtamil # local t
 pnpm bench:kural --round 3 --out tmp/kural.md
 ```
 
-See the [full report](benchmarks/thirukkural/reports/2026-12-22-round-3.md), with every miss, and [how it works](benchmarks/thirukkural/README.md).
+See the [full report](benchmarks/thirukkural/reports/2026-12-25-round-3.md), with every miss, and [how it works](benchmarks/thirukkural/README.md).
 
 ## PostgreSQL extension
 
@@ -125,46 +127,29 @@ See the [function reference](docs/en/sql-functions.md), and [operations](docs/op
 
 ## Search in SQL
 
-This needs only the extension and `pg_trgm`. The `skeleton` column holds the sound-based key, and PostgreSQL keeps it up to date.
+[examples/sql/search.sql](examples/sql/search.sql) is a complete search in one file. It needs only the extension and `pg_trgm`, and gives the same answers as the app in the comparison above. For the Docker container above:
 
-```sql
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
-
-CREATE TABLE lines (
-  id       bigint PRIMARY KEY,
-  line     text NOT NULL,
-  skeleton text GENERATED ALWAYS AS
-    (tamil_search_keys(line, 'literature', 1) ->> 'roman_skeleton') STORED
-);
-CREATE INDEX ON lines USING gin (skeleton gin_trgm_ops);
-
-INSERT INTO lines (id, line) VALUES
-  (1, 'அகர முதல எழுத்தெல்லாம் ஆதி'),
-  (2, 'பகவன் முதற்றே உலகு'),
-  (3, 'கற்றதனால் ஆய பயனென்கொல் வாலறிவன்');
-
-CREATE FUNCTION search_lines(query text)
-RETURNS TABLE (id bigint, line text, score int)
-LANGUAGE sql STABLE AS $$
-  WITH keys AS (            -- the ways to read the query
-    SELECT DISTINCT tamil_search_keys(variant, 'literature', 1) ->> 'roman_skeleton' AS skeleton
-    FROM tamil_candidates(query, 'literature', 1)
-  ), shortlist AS (         -- lines that sound similar, from the index
-    SELECT DISTINCT l.id, l.line
-    FROM keys k JOIN lines l ON k.skeleton <% l.skeleton
-  )                         -- check each one against the original line
-  SELECT s.id, s.line, (m ->> 'score')::int
-  FROM shortlist s, tamil_explain_match(s.line, query, 'literature', 1) m
-  WHERE (m ->> 'accepted')::boolean
-  ORDER BY 3 DESC, 1
-  LIMIT 50
-$$;
-
-SELECT * FROM search_lines('agara mudhala ezhuthellam');
---  1 | அகர முதல எழுத்தெல்லாம் ஆதி | 6906
+```sh
+docker exec -i pg-tamil psql -U postgres < examples/sql/search.sql
 ```
 
-This is a small version of the search. The application also uses word statistics, reviewed spellings and matches across two lines, and the comparison above measures the application.
+Then add lines and search. A passage is a song, a poem, or any text whose lines follow each other.
+
+```sql
+INSERT INTO lines (passage_id, line_no, line) VALUES
+  (1, 1, 'அகர முதல எழுத்தெல்லாம் ஆதி'),
+  (1, 2, 'பகவன் முதற்றே உலகு'),
+  (2, 1, 'கற்றதனால் ஆய பயனென்கொல் வாலறிவன்');
+REFRESH MATERIALIZED VIEW word_counts;  -- how common each word is
+
+SELECT line, score FROM search_lines('agara mudhala ezhuthellam');
+--  அகர முதல எழுத்தெல்லாம் ஆதி | 6906
+
+SELECT * FROM search_passages('ezhuthellam aathi bagavan');  -- runs over two lines
+--  1 | {1,2} | 6000
+```
+
+The [guide](examples/sql/README.md) covers your own tables, speed, and what only the app does.
 
 ## Hybrid search
 
@@ -206,6 +191,11 @@ A vector search always returns something, even when nothing fits. If "no result"
 
 The Docker image above does not include pgvector. To try it there, run `docker exec -u root pg-tamil sh -c 'apt-get update && apt-get install -y postgresql-17-pgvector'` first.
 
+## Related work
+
+- [`pg_trgm`](https://www.postgresql.org/docs/current/pgtrgm.html) compares spellings by groups of three letters. pg_tamil builds on it.
+- [multilingual_fuzzy_match](https://www.mail-archive.com/pgsql-hackers@lists.postgresql.org/msg221555.html) is an extension that matches names written in different Indian scripts and in Latin letters. pg_tamil covers only Tamil and searches lines of text. We have not compared their results.
+
 ## Development
 
 Requirements: Rust (pinned in `rust-toolchain.toml`), Node.js 24, pnpm 10, Docker, and
@@ -235,6 +225,7 @@ headers. It also takes 16 and 18.
 | `crates/parity-gen` | Native and SQL output for the parity checks |
 | `bindings/wasm` | `@pg-tamil/wasm` |
 | `sql/` | Migrations, roles, locale gate |
+| `examples/sql/` | Complete search in one SQL file |
 | `examples/thiruppugazh/` | Reference app, importer, data access |
 | `benchmarks/thiruppugazh/` | Evaluation harness, baselines, label tools |
 | `benchmarks/thirukkural/` | Benchmark on the Thirukkural |
@@ -275,7 +266,7 @@ After configuring the reader and editions above, run `pnpm --filter @pg-tamil/ap
 and open `http://localhost:3100/`. Choose an edition if several are configured.
 Search for `muthai tharu pathi` or `முத்தை சரவண` in the sample. Follow a song link
 to see the matching lines in context. Correct and Wrong record the query and line ID
-in `search_feedback`. The reader has insert-only access to feedback. Feedback requests
+in `search_feedback`. Read [the privacy notes](docs/operations.md#reader-feedback-and-privacy) before you host the app for others. The reader has insert-only access to feedback. Feedback requests
 have a 16 KiB body limit and a separate per-IP allowance of 30 requests per minute.
 
 For alias review, run a separate private instance with `DATABASE_URL_WRITER` and

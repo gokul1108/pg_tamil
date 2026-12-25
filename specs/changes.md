@@ -420,3 +420,35 @@ The owner merged `phase6/native-extension` into `main` ([PR #1](https://github.c
 - The export took aliases that production cannot find, and the claim that no alias serves the measured queries was not checked.
 - The compiled core was hashed after scoring, and an untracked migration would have run unnoticed.
 - Older reports could not be read, `aliases:freeze` needed a build that the guide did not mention, IDs could contain a query, and two documents still described the old order of phase 6.
+
+## CR-17 · Common words in small editions
+
+- **Origin.** GPT 6.3 Astra reviewed the project on 25 December 2026, at the owner's request. The owner then asked for its suggestions to be built.
+- **Problem.** A word in more than 20% of the songs counted as ubiquitous, whatever the size of the edition. In an edition of one to four songs that is every word, so no search was ever confident: an exact line scored 4999. With five to ten songs, up to 8.7% of exact single words from the Thirukkural were refused.
+- **Contract diff.** C1 and C10. A word is ubiquitous only if it is in at least five songs **and** in more than 20% of them. With fewer than five songs every word has weight 10000, and `RareTerm` is not given as evidence. Nothing changes from 25 songs on. No change to the schema, stored keys, rules bundle, thresholds or response shapes.
+- **Why no new rules version.** The keys do not change, and nothing has been released. Only ranking in editions of fewer than 25 songs differs.
+- **Affected tasks.** T4.3, T6.1 and T6.3. Fixtures `qry-050` and `qry-051` moved to sizes where the 20% rule decides, and `qry-053` and `qry-054` are new. All were computed by hand.
+- **Result.** On parts of the Thirukkural with one to four kurals, exact lines went from never found to always found. With five to ten, no exact single word is refused.
+
+## CR-18 · An edit and its statistics are saved together
+
+- **Origin.** The same review.
+- **Problem.** Editing a line, or importing an edition, saved the songs first and rebuilt the word statistics afterwards. If the second step failed, the caller got an error although the change was saved, and search went on with old statistics.
+- **Change.** Both now happen in one transaction, so a failure undoes everything. The cache is cleared after the commit. The backfill still rebuilds statistics at its end, and running it again repairs a failed one. No contract change.
+- **Affected tasks.** T4.1a and T4.1b.
+
+## CR-19 · Baselines that can find a whole couplet
+
+- **Origin.** The same review.
+- **Problem.** Runs A to C searched single lines only. A query with a whole kural therefore had no fair baseline: the README showed 51.5% for transliteration next to 100% for pg_tamil.
+- **Change.** Runs A to C also search each pair of neighbouring lines, joined. A pair answers for its song only, and only if it scores higher than the song's best line. The indexes of run C stay separate, so results for single lines do not change.
+- **Affected task.** T0.5.
+- **Result.** [Round 3, run again](../benchmarks/thirukkural/reports/2026-12-25-round-3.md): transliteration finds 97.0% of whole kurals in Tanglish (51.5% before), and 88.0% with two mistakes (29.5%). It also answers 43.5% of mixed kurals wrongly (41.0%). The figures of pg_tamil are the same as before.
+- Older reports keep their figures. The [benchmark page](../benchmarks/thirukkural/README.md) says how they differ.
+
+## Update · Search in SQL, reader study and feedback notice (25 December 2026)
+
+- **Run S.** [examples/sql/search.sql](../examples/sql/search.sql) does the whole search in SQL. It gave the application's answer for every fixture query and for all 3,000 queries of round 3. It leaves out aliases, the opening supplement of CR-12, and the branch for one word across two lines. CI compares it with run D on all three majors.
+- **Experimental JSON.** The guides now say that the JSON of `tamil_plan_query` and `tamil_rank` can change before the first release. Whether its song fields and byte positions become permanent is still for the owner to decide.
+- **Reader study.** A form with consent, a scorer and a procedure are ready. No answers have been collected. The study does not replace Q.1 or G4.
+- **Feedback.** The search page says what the two buttons save. The operations guide covers retention and access logs.

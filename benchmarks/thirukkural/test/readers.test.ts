@@ -117,7 +117,7 @@ describe('the freeze', () => {
     await expect(freeze(folder, git)).rejects.toThrow('removed.txt');
     await put('removed.txt', 'nothing');
     await freeze(folder, git);
-    await expect(freeze(folder, git)).rejects.toThrow('EEXIST');
+    await expect(freeze(folder, git)).rejects.toThrow('already frozen');
   });
 
   test.each([

@@ -98,7 +98,9 @@ export async function freeze(folder: string, git: Git): Promise<string> {
   const frozen: Frozen = { frozen_at: new Date().toISOString(), commit: git.sha,
     files: Object.fromEntries([...files].map(([name, text]) => [name, hash(text)])) };
   const text = JSON.stringify(frozen, null, 2) + '\n';
-  await writeFile(join(folder, FROZEN), text, { flag: 'wx' });
+  await writeFile(join(folder, FROZEN), text, { flag: 'wx' }).catch((e: NodeJS.ErrnoException) => {
+    throw e.code === 'EEXIST' ? new Error(`These answers are already frozen: ${join(folder, FROZEN)}`) : e;
+  });
   return hash(text);
 }
 

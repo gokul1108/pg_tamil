@@ -463,3 +463,10 @@ The owner merged `phase6/native-extension` into `main` ([PR #1](https://github.c
 - *Text from readers.* A security check of the commit found that a query could add Markdown to the report. It is now escaped. Astra reported the same.
 
 **Not changed.** Astra saw `பள்ளி` find `பல்லி` in an edition of four songs and called it a regression of CR-17. The same search gives the same near match with 30 or 300 songs, and did so before CR-17: a line with the word itself comes first, and otherwise the near match is shown. CR-17 only made small editions behave like large ones. The guide said that the two words must stay apart, which was wrong, and now says what happens.
+
+**Verses of the reader form (25 December 2026).** The owner said that Project Madurai is not maintained at present and chose another source for the form. Its verses now come from [tk120404/thirukkural](https://github.com/tk120404/thirukkural), under Apache-2.0, and the form carries that licence. This replaces the header page and the permission named in the review above.
+
+- The form shows 1,260 kurals. Both Tamil copies must agree on every letter and match the words of the romanised lines. Two kurals with the same misprint in both copies, 434 and 651, are left out.
+- The copies are not independent: they share misprints. The [benchmark page](../benchmarks/thirukkural/README.md#sources) and the [rights audit](../docs/licences.md) say so.
+- The benchmark still searches Project Madurai's text. No search result and no figure changes.
+- Not reviewed separately. Astra reviews the study after its answers are frozen and scored.

@@ -9,9 +9,9 @@ import type { RunResult } from '@pg-tamil/harness/src/run.ts';
 import type { EditionManifest } from '@pg-tamil/importer/source';
 import { planQuery, RULES_VERSION } from '@pg-tamil/wasm';
 import { parse } from 'csv-parse/sync';
-import { loadKural } from './kural.ts';
+import { compact, loadKural, tamilWords } from './kural.ts';
 import { measure } from './measure.ts';
-import { buildSets, loadSources, source, type QuerySet, type Sources } from './queries.ts';
+import { buildSets, loadSources, type QuerySet, type Sources } from './queries.ts';
 import { literal, rankOf, renderKural } from './report.ts';
 
 const COLUMNS = ['reader', 'agreed_on', 'task', 'kural', 'note', 'query'];
@@ -144,18 +144,23 @@ export function byReader(d: RunResult): string {
   }));
 }
 
-/** The form as one HTML file. It shows kurals that both sources spell alike, so damaged ones stay out. */
+/**
+ * The form as one HTML file. The verses come from `tamil.tsv`. Damaged ones stay out: both Tamil copies
+ * must have the same letters, and the same words as the romanised lines. Kurals 434 and 651 have the
+ * same misprint in both, a word that starts with a consonant without a vowel.
+ */
 export async function readerForm(manifest: EditionManifest, sources: Sources): Promise<string> {
+  const letters = (lines: readonly string[]) => compact(tamilWords(lines.join(' ')));
   const whole = buildSets(manifest, sources, { all: true }).find(s => s.name === 'roman-couplet')!;
   const verses = whole.labels.map(l => Number(l.song_family)).sort((a, b) => a - b)
-    .map(number => [number, ...manifest.songs[number - 1]!.lines.map(l => l.text)]);
-  const page = await source('pmuni0001.html');
-  // Project Madurai asks that its header page stays with the text.
-  const header = page.slice(page.search(/<center><h2>/), page.indexOf('<h2>திருக்குறள்</h2>'))
-    .replace(/\s+/g, ' ').replace(/<(br|p|hr|dd)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, '').replace(/ *\n\s*/g, '\n').trim();
+    .filter(number => letters(sources.tamil[number - 1]!) === letters(manifest.songs[number - 1]!.lines.map(l => l.text)))
+    .map((number): [number, string, string] => [number, ...sources.tamil[number - 1]!])
+    .filter(([, ...lines]) => !lines.some(line => /(^| )[\u0b95-\u0bb9]\u0bcd/.test(line)));
   const tasks = Object.fromEntries(TASKS.map(t => [t.name, t.count]));
+  // Whoever gets the form gets the licence of the verses with it. It is the licence of this project too.
+  const licence = (await readFile(new URL('../../../LICENSE', import.meta.url), 'utf8')).trim();
   const template = await readFile(new URL('../reader-form.html', import.meta.url), 'utf8');
-  return template.replace('{/*study*/}', () => JSON.stringify({ tasks, verses, header }).replaceAll('<', '\\u003c'));
+  return template.replace('{/*study*/}', () => JSON.stringify({ tasks, verses, licence }).replaceAll('<', '\\u003c'));
 }
 
 const INTRO = `# Thirukkural searches typed by readers

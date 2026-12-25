@@ -28,7 +28,7 @@ button.main { color: #fff; background: #14594d; border-color: #14594d }
 button:disabled { opacity: .45; cursor: default }
 :focus-visible { outline: 3px solid #d59a3a; outline-offset: 2px }
 #step { min-height: 1.7em; margin-bottom: 12px; color: #5a6d65; font-size: .92rem }
-#header { white-space: pre-line; margin-top: 8px }
+#licence { white-space: pre-line; margin-top: 8px }
 summary { cursor: pointer }
 footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid #dfdccc; font-size: .85rem; color: #5a6d65 }
 </style>
@@ -37,15 +37,15 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid #dfdccc; fon
 <main>
 <div id="step" role="status"></div>
 <div id="card"></div>
-<footer lang="en">Verses: திருக்குறள் from Project Madurai (projectmadurai.org), prepared by K. Kalyanasundaram.
-<details><summary>About this text</summary><div id="header"></div></details></footer>
+<footer lang="en">Verses: திருக்குறள் from github.com/tk120404/thirukkural, under the Apache License 2.0.
+<details><summary>Read the licence</summary><div id="licence"></div></details></footer>
 </main>
 <script type="application/json" id="study">{/*study*/}</script>
 <script>
 'use strict';
 const study = JSON.parse(document.getElementById('study').textContent);
 const TASKS = Object.entries(study.tasks).flatMap(([task, count]) => Array(count).fill(task));
-document.getElementById('header').textContent = study.header;
+document.getElementById('licence').textContent = study.licence;
 const card = document.getElementById('card');
 const step = document.getElementById('step');
 
